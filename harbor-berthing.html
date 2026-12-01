@@ -1,0 +1,522 @@
+<title>渔港靠泊避让演示</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+  :root{
+    --bg:#f2f6f9; --panel:#ffffff; --fg:#1d2b36; --muted:#5b6b78;
+    --water:#bcd9ea; --water-line:#8fb8cf; --land:#d8cbb0; --land-edge:#9b8f74;
+    --accent:#0e7a8a; --safe:#1d9d6a; --warn:#d9930d; --danger:#d33f2e;
+    --ship:#e87d2b; --ship-edge:#a9540f; --moored:#7d93a5; --moored-edge:#54687a;
+    --card-bd:#d5e0e8;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0e1620; --panel:#16222e; --fg:#dce7ef; --muted:#8ba0b0;
+      --water:#12303f; --water-line:#1e4a5e; --land:#3a352a; --land-edge:#6b6350;
+      --accent:#3fb6c9; --safe:#3ecf8e; --warn:#f0b23e; --danger:#f2634f;
+      --ship:#f08a3c; --ship-edge:#c96a1e;
+      --card-bd:#24384a; color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0e1620; --panel:#16222e; --fg:#dce7ef; --muted:#8ba0b0;
+    --water:#12303f; --water-line:#1e4a5e; --land:#3a352a; --land-edge:#6b6350;
+    --accent:#3fb6c9; --safe:#3ecf8e; --warn:#f0b23e; --danger:#f2634f;
+    --ship:#f08a3c; --ship-edge:#c96a1e;
+    --card-bd:#24384a; color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{
+    background:var(--bg); color:var(--fg);
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    padding-left:max(16px, env(safe-area-inset-left, 0px));
+    padding-right:max(16px, env(safe-area-inset-right, 0px));
+    padding-block:16px;
+  }
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .layout{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+  .stage-wrap{
+    flex:1 1 640px;min-width:0;background:var(--panel);
+    border:1px solid var(--card-bd);border-radius:12px;overflow:hidden;
+  }
+  #stage-container{width:100%;touch-action:none}
+  .panel{
+    flex:0 1 300px;min-width:260px;display:flex;flex-direction:column;gap:12px;
+  }
+  .card{
+    background:var(--panel);border:1px solid var(--card-bd);
+    border-radius:12px;padding:12px 14px;
+  }
+  .card h2{font-size:14px;margin:0 0 8px;color:var(--accent)}
+  .readout{display:flex;justify-content:space-between;font-size:14px;padding:3px 0}
+  .readout b{font-variant-numeric:tabular-nums}
+  .status{
+    font-weight:700;font-size:15px;padding:6px 10px;border-radius:8px;text-align:center;
+  }
+  .st-safe{background:color-mix(in srgb,var(--safe) 18%,transparent);color:var(--safe)}
+  .st-warn{background:color-mix(in srgb,var(--warn) 20%,transparent);color:var(--warn)}
+  .st-danger{background:color-mix(in srgb,var(--danger) 20%,transparent);color:var(--danger)}
+  .legend{font-size:12.5px;color:var(--muted);line-height:1.7}
+  .legend .sw{display:inline-block;width:22px;height:0;border-top:4px solid;border-radius:2px;vertical-align:middle;margin-right:6px}
+  button{
+    background:var(--accent);color:#fff;border:none;border-radius:8px;
+    padding:8px 14px;font-size:14px;cursor:pointer;
+  }
+  button:active{transform:translateY(1px)}
+  #profile{width:100%;height:auto;display:block}
+  .hint{font-size:12.5px;color:var(--muted)}
+  kbd{background:var(--card-bd);border-radius:4px;padding:0 5px;font-size:12px}
+</style>
+
+<h1>渔港靠泊避让演示</h1>
+<div class="sub">拖动橙色渔船驶入 2 号泊位（狭窄泊位）；拖动船艏圆柄调整靠泊角。绿/黄/红轨迹 = 安全 / 接近 / 危险。</div>
+
+<div class="layout">
+  <div class="stage-wrap">
+    <div id="stage-container"></div>
+  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h2>实时读数</h2>
+      <div class="readout"><span>最近距离</span><b id="r-dist">—</b></div>
+      <div class="readout"><span>最近障碍</span><b id="r-obj">—</b></div>
+      <div class="readout"><span>靠泊角 θ</span><b id="r-ang">0.0°</b></div>
+      <div class="readout"><span>干舷 F</span><b id="r-free">1.10 m</b></div>
+      <div class="readout"><span>吃水 D</span><b id="r-draft">2.80 m</b></div>
+      <div style="height:8px"></div>
+      <div id="status" class="status st-safe">港池外 · 安全</div>
+    </div>
+
+    <div class="card">
+      <h2>船舶剖面（干舷 / 吃水）</h2>
+      <svg id="profile" viewBox="0 0 260 150">
+        <rect x="0" y="0" width="260" height="150" fill="none"></rect>
+        <!-- water -->
+        <rect id="waterRect" x="0" y="74" width="260" height="76" fill="var(--water)" opacity="0.55"></rect>
+        <g id="hullG">
+          <path d="M18,50 L242,50 L234,92 Q200,106 130,106 Q60,106 26,92 Z"
+                fill="var(--ship)" stroke="var(--ship-edge)" stroke-width="2"></path>
+          <rect x="150" y="30" width="46" height="20" rx="3" fill="var(--ship)" stroke="var(--ship-edge)" stroke-width="2"></rect>
+          <line x1="18" y1="50" x2="242" y2="50" stroke="var(--ship-edge)" stroke-width="2"></line>
+        </g>
+        <line id="wl" x1="0" y1="74" x2="260" y2="74" stroke="var(--accent)" stroke-width="2" stroke-dasharray="7 4"></line>
+        <!-- freeboard arrow -->
+        <line id="fArr" x1="52" y1="50" x2="52" y2="74" stroke="var(--fg)" stroke-width="1.6" marker-start="url(#ah)" marker-end="url(#ah)"></line>
+        <text id="fTxt" x="58" y="64" font-size="12" fill="var(--fg)">F</text>
+        <!-- draft arrow -->
+        <line id="dArr" x1="212" y1="74" x2="212" y2="106" stroke="var(--fg)" stroke-width="1.6" marker-start="url(#ah)" marker-end="url(#ah)"></line>
+        <text id="dTxt" x="196" y="94" font-size="12" fill="var(--fg)">D</text>
+        <defs>
+          <marker id="ah" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="var(--fg)"></path>
+          </marker>
+        </defs>
+      </svg>
+      <div class="hint">靠泊角增大 → 横倾/纵倾附加吃水增大，干舷随之减小（F = F₀ − Δ·sin^1.5θ，D = D₀ + Δ′·sin^1.5θ）。θ 过大时干舷不足，有甲板上浪风险。</div>
+    </div>
+
+    <div class="card">
+      <h2>图例与操作</h2>
+      <div class="legend">
+        <span class="sw" style="border-color:var(--safe)"></span>安全轨迹（净距 ≥ 2 m）<br>
+        <span class="sw" style="border-color:var(--warn)"></span>接近（0.4 – 2 m）<br>
+        <span class="sw" style="border-color:var(--danger)"></span>危险（&lt; 0.4 m，阻止靠近）<br>
+        红色虚线 = 船体包络与障碍物的最近点连线
+      </div>
+      <div style="height:8px"></div>
+      <button id="resetBtn">重新放置渔船</button>
+      <div class="hint" style="margin-top:8px">目标：平行贴靠 2 号泊位（θ &lt; 5°，居中于泊位框），注意两侧邻船间距仅约 3 m。</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/konva/9.3.16/konva.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  // ---------- 常量 ----------
+  const S = 6;                 // px / m
+  const W = 1120, H = 640;     // 逻辑画布
+  const QUAY_Y = 90;           // 码头岸线 y
+  const WARN_D = 2.0 * S;      // 接近阈值 (px)
+  const BLOCK_D = 0.4 * S;     // 危险/阻止阈值 (px)
+  const MOOR_Y = QUAY_Y + 1.2*S + 3.5*S; // 靠泊船中心线 y (1.2m 离岸 + 半船宽)
+  const BERTH2_X = 640;        // 目标泊位中心 x
+
+  // 渔船简化型线（俯视，单位 m，船艏朝 +x）
+  const HULL_M = [
+    [14,0],[10.5,-3.1],[5,-3.5],[-7,-3.5],[-12,-2.9],[-14,-1.2],
+    [-14,1.2],[-12,2.9],[-7,3.5],[5,3.5],[10.5,3.1]
+  ];
+  const HULL_PX = HULL_M.flatMap(p => [p[0]*S, p[1]*S]);
+
+  // 静水力学参数
+  const F0 = 1.10, D0 = 2.80, DF = 1.00, DD = 0.55;
+
+  // ---------- 场景 ----------
+  const container = document.getElementById('stage-container');
+  const stage = new Konva.Stage({ container, width: W, height: H });
+  const bgLayer = new Konva.Layer();
+  const staticLayer = new Konva.Layer();
+  const dynLayer = new Konva.Layer();
+  stage.add(bgLayer, staticLayer, dynLayer);
+
+  // 水面 / 岸线 / 陆地
+  bgLayer.add(new Konva.Rect({ x:0, y:0, width:W, height:H, fill:getCss('--water') }));
+  bgLayer.add(new Konva.Rect({ x:0, y:0, width:W, height:QUAY_Y, fill:getCss('--land') }));
+  bgLayer.add(new Konva.Line({ points:[40,QUAY_Y, W-40,QUAY_Y], stroke:getCss('--land-edge'), strokeWidth:4 }));
+  // 防波堤（左、右）
+  const bwL = { x:56, y:QUAY_Y, w:34, h:250 };
+  const bwR = { x:W-92, y:QUAY_Y, w:34, h:180 };
+  [bwL, bwR].forEach(b => bgLayer.add(new Konva.Rect({
+    x:b.x, y:b.y, width:b.w, height:b.h, fill:getCss('--land'), stroke:getCss('--land-edge'), strokeWidth:3
+  })));
+  // 水波纹理
+  for(let i=0;i<14;i++){
+    const y = 160 + i*34;
+    bgLayer.add(new Konva.Line({
+      points:[120,y, 300,y, 420,y+8, 700,y+8, 860,y, 1060,y],
+      stroke:getCss('--water-line'), strokeWidth:1.2, opacity:0.35, tension:0.6
+    }));
+  }
+
+  // 泊位框
+  function berthZone(cx, label, isTarget){
+    const w = (28+6)*S;
+    bgLayer.add(new Konva.Rect({
+      x:cx-w/2, y:QUAY_Y+2, width:w, height:MOOR_Y+3.5*S-QUAY_Y+4,
+      stroke:isTarget?getCss('--accent'):getCss('--muted'), dash:[8,6],
+      strokeWidth:isTarget?2.5:1.5, fill:isTarget?'rgba(20,150,160,0.07)':'transparent'
+    }));
+    bgLayer.add(new Konva.Text({
+      x:cx-w/2, y:QUAY_Y-22, width:w, align:'center',
+      text:label, fontSize:14, fontStyle:'bold',
+      fill:isTarget?getCss('--accent'):getCss('--muted')
+    }));
+  }
+  berthZone(300, '1 号泊位（占用）', false);
+  berthZone(BERTH2_X, '2 号泊位 · 目标', true);
+
+  // ---------- 障碍物（碰撞几何） ----------
+  // 每个障碍: { name, segs:[[p,p],...] }  p={x,y}
+  const obstacles = [];
+  function addPolyObstacle(name, pts, closed){
+    const segs = [];
+    const n = closed ? pts.length : pts.length-1;
+    for(let i=0;i<n;i++) segs.push([pts[i], pts[(i+1)%pts.length]]);
+    obstacles.push({ name, segs });
+  }
+  // 码头岸线
+  addPolyObstacle('码头岸线', [{x:40,y:QUAY_Y},{x:W-40,y:QUAY_Y}], false);
+  // 防波堤
+  [bwL,bwR].forEach((b,i)=>addPolyObstacle('防波堤'+(i?'·东':'·西'),
+    [{x:b.x,y:b.y},{x:b.x+b.w,y:b.y},{x:b.x+b.w,y:b.y+b.h},{x:b.x,y:b.y+b.h}], true));
+
+  function hullWorldPts(cx, cy, rotDeg){
+    const r = rotDeg*Math.PI/180, c=Math.cos(r), s=Math.sin(r);
+    return HULL_M.map(p=>({ x:cx+(p[0]*S*c - p[1]*S*s), y:cy+(p[0]*S*s + p[1]*S*c) }));
+  }
+
+  // ---------- 已停渔船 ----------
+  const moored = [
+    { name:'闽渔 1021', x:300,  rot:0,   F:1.05, D:2.75 },
+    { name:'闽渔 1035', x:BERTH2_X-204, rot:180, F:0.95, D:2.90 },
+    { name:'闽渔 1042', x:BERTH2_X+204, rot:0,   F:1.15, D:2.60 },
+  ];
+  moored.forEach(m=>{
+    const g = new Konva.Group({ x:m.x, y:MOOR_Y, rotation:m.rot });
+    g.add(new Konva.Line({
+      points:HULL_PX, closed:true, fill:getCss('--moored'),
+      stroke:getCss('--moored-edge'), strokeWidth:2
+    }));
+    // 驾驶楼
+    g.add(new Konva.Rect({ x:-9*S, y:-1.4*S, width:4*S, height:2.8*S,
+      fill:getCss('--moored-edge'), cornerRadius:2, opacity:0.85 }));
+    staticLayer.add(g);
+    const lab = new Konva.Text({
+      x:m.x-90, y:MOOR_Y+3.2*S+6, width:180, align:'center',
+      text:`${m.name}\n干舷 ${m.F.toFixed(2)}m · 吃水 ${m.D.toFixed(2)}m`,
+      fontSize:11.5, fill:getCss('--muted'), lineHeight:1.3
+    });
+    staticLayer.add(lab);
+    addPolyObstacle(m.name, hullWorldPts(m.x, MOOR_Y, m.rot), true);
+  });
+
+  // ---------- 轨迹线 ----------
+  const trailSafe = new Konva.Line({ stroke:getCss('--safe'), strokeWidth:3, lineCap:'round', opacity:0.9 });
+  const trailWarn = new Konva.Line({ stroke:getCss('--warn'), strokeWidth:3, lineCap:'round', opacity:0.9 });
+  const trailDanger = new Konva.Line({ stroke:getCss('--danger'), strokeWidth:3.5, lineCap:'round', opacity:0.95 });
+  dynLayer.add(trailSafe, trailWarn, trailDanger);
+
+  // 最近距离指示
+  const nearLine = new Konva.Line({ stroke:getCss('--danger'), strokeWidth:1.6, dash:[5,4], visible:false });
+  const nearText = new Konva.Text({ fontSize:13, fontStyle:'bold', fill:getCss('--danger'), visible:false });
+  dynLayer.add(nearLine, nearText);
+
+  // ---------- 待靠渔船 ----------
+  const START = { x:590, y:520, rot:-90 };
+  const ship = new Konva.Group({ x:START.x, y:START.y, rotation:START.rot, draggable:true });
+  const hullShape = new Konva.Line({
+    points:HULL_PX, closed:true, fill:getCss('--ship'),
+    stroke:getCss('--ship-edge'), strokeWidth:2.5,
+    shadowColor:'rgba(0,0,0,0.35)', shadowBlur:6, shadowOffset:{x:2,y:3}
+  });
+  ship.add(hullShape);
+  ship.add(new Konva.Rect({ x:-9*S, y:-1.4*S, width:4*S, height:2.8*S,
+    fill:getCss('--ship-edge'), cornerRadius:2, opacity:0.9 }));
+  ship.add(new Konva.Text({ x:8*S, y:-6, text:'艏', fontSize:13, fontStyle:'bold', fill:'#fff' }));
+  const shipLabel = new Konva.Text({
+    x:-70, y:3.2*S+8, width:140, align:'center', text:'', fontSize:12,
+    fontStyle:'bold', fill:getCss('--accent')
+  });
+  ship.add(shipLabel);
+  dynLayer.add(ship);
+
+  // 船艏旋转手柄
+  const HANDLE_R = (14+3)*S;
+  const handle = new Konva.Circle({
+    radius:11, fill:'#fff', stroke:getCss('--accent'), strokeWidth:3, draggable:true
+  });
+  const handleLink = new Konva.Line({ stroke:getCss('--accent'), strokeWidth:1.5, dash:[4,4] });
+  const handleTip = new Konva.Text({ text:'拖动旋转', fontSize:11, fill:getCss('--accent') });
+  dynLayer.add(handleLink, handle, handleTip);
+
+  // 成功提示
+  const successText = new Konva.Text({
+    x:BERTH2_X-160, y:MOOR_Y+70, width:320, align:'center',
+    text:'✓ 安全靠泊成功！', fontSize:22, fontStyle:'bold',
+    fill:getCss('--safe'), visible:false,
+    shadowColor:'#fff', shadowBlur:8
+  });
+  dynLayer.add(successText);
+
+  // ---------- 几何：距离计算 ----------
+  function ptSeg(p, a, b){
+    const dx=b.x-a.x, dy=b.y-a.y, l2=dx*dx+dy*dy;
+    let t = l2 ? ((p.x-a.x)*dx+(p.y-a.y)*dy)/l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const qx=a.x+t*dx, qy=a.y+t*dy;
+    return { d:Math.hypot(p.x-qx, p.y-qy), px:p.x, py:p.y, qx, qy };
+  }
+  function cross(a,b,c){ return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x); }
+  function segInt(a,b,c,d){
+    const o1=cross(a,b,c), o2=cross(a,b,d), o3=cross(c,d,a), o4=cross(c,d,b);
+    return (o1*o2<0 && o3*o4<0);
+  }
+  function segSeg(a,b,c,d){
+    if(segInt(a,b,c,d)){
+      return { d:0, px:(a.x+b.x)/2, py:(a.y+b.y)/2, qx:(a.x+b.x)/2, qy:(a.y+b.y)/2 };
+    }
+    let best=null;
+    [[a,c,d],[b,c,d]].forEach(([p,s1,s2])=>{
+      const r=ptSeg(p,s1,s2); if(!best||r.d<best.d) best=r;
+    });
+    [[c,a,b],[d,a,b]].forEach(([p,s1,s2])=>{
+      const r=ptSeg(p,s1,s2);
+      const rr={ d:r.d, px:r.qx, py:r.qy, qx:r.px, qy:r.py };
+      if(!best||rr.d<best.d) best=rr;
+    });
+    return best;
+  }
+  function minDistToObstacles(pts){ // pts: 船体世界坐标多边形
+    const segs=[];
+    for(let i=0;i<pts.length;i++) segs.push([pts[i], pts[(i+1)%pts.length]]);
+    let best={ d:Infinity, obj:null };
+    for(const ob of obstacles){
+      for(const [c,d] of ob.segs){
+        for(const [a,b] of segs){
+          const r=segSeg(a,b,c,d);
+          if(r.d<best.d) best={ d:r.d, obj:ob.name, px:r.px, py:r.py, qx:r.qx, qy:r.qy };
+        }
+      }
+    }
+    return best;
+  }
+
+  // ---------- 状态 ----------
+  let trail = [];           // {x,y,level}
+  let lastSafe = { x:START.x, y:START.y, rot:START.rot };
+  let docked = false;
+
+  function berthingAngle(rot){
+    let r = ((rot%360)+360)%360;
+    let d = r%180;
+    if(d>90) d = 180-d;
+    return d; // 0..90，与码头线夹角
+  }
+  function hydro(angDeg){
+    const s = Math.pow(Math.sin(angDeg*Math.PI/180), 1.5);
+    return { F: F0 - DF*s, D: D0 + DD*s };
+  }
+
+  function computeState(){
+    const pts = hullWorldPts(ship.x(), ship.y(), ship.rotation());
+    const near = minDistToObstacles(pts);
+    const ang = berthingAngle(ship.rotation());
+    const hd = hydro(ang);
+    return { near, ang, ...hd };
+  }
+
+  function levelOf(d){ return d < BLOCK_D ? 2 : (d < WARN_D ? 1 : 0); }
+
+  function pushTrail(level){
+    const p = { x:ship.x(), y:ship.y() };
+    const last = trail[trail.length-1];
+    if(last && Math.hypot(p.x-last.x, p.y-last.y) < 8 && last.level===level) {
+      last.level = Math.max(last.level, level);
+    } else {
+      trail.push({ x:p.x, y:p.y, level });
+    }
+    const s=[], w=[], g=[];
+    for(let i=1;i<trail.length;i++){
+      const lv = Math.max(trail[i-1].level, trail[i].level);
+      const arr = lv===2?g : lv===1?w : s;
+      arr.push(trail[i-1].x, trail[i-1].y, trail[i].x, trail[i].y);
+    }
+    trailSafe.points(s); trailWarn.points(w); trailDanger.points(g);
+  }
+
+  // ---------- HUD ----------
+  const el = id => document.getElementById(id);
+  const statusEl = el('status');
+  function setStatus(txt, cls){ statusEl.textContent = txt; statusEl.className = 'status '+cls; }
+
+  function updateProfile(F, D, ang){
+    // 剖面: 甲板 y=50, 龙骨 y=106, 12px/m
+    const wlY = 106 - D*12;
+    el('wl').setAttribute('y1', wlY); el('wl').setAttribute('y2', wlY);
+    el('waterRect').setAttribute('y', wlY);
+    el('waterRect').setAttribute('height', 150-wlY);
+    el('fArr').setAttribute('y1', 50); el('fArr').setAttribute('y2', wlY);
+    el('fTxt').setAttribute('y', (50+wlY)/2+4);
+    el('fTxt').textContent = 'F=' + F.toFixed(2) + 'm';
+    el('dArr').setAttribute('y1', wlY); el('dArr').setAttribute('y2', 106);
+    el('dTxt').setAttribute('y', (wlY+106)/2+4);
+    el('dTxt').textContent = 'D=' + D.toFixed(2) + 'm';
+    const heel = Math.min(ang, 45) * 0.55;
+    el('hullG').setAttribute('transform', `rotate(${heel} 130 78)`);
+  }
+
+  function updateHUD(st){
+    const dm = st.near.d / S;
+    el('r-dist').textContent = dm > 30 ? '—' : dm.toFixed(2) + ' m';
+    el('r-dist').style.color = st.near.d < BLOCK_D ? 'var(--danger)' :
+                               st.near.d < WARN_D ? 'var(--warn)' : 'var(--fg)';
+    el('r-obj').textContent = st.near.obj || '—';
+    el('r-ang').textContent = st.ang.toFixed(1) + '°';
+    el('r-free').textContent = st.F.toFixed(2) + ' m';
+    el('r-draft').textContent = st.D.toFixed(2) + ' m';
+    el('r-free').style.color = st.F < 0.8 ? 'var(--danger)' : 'var(--fg)';
+    shipLabel.text(`干舷 ${st.F.toFixed(2)}m · 吃水 ${st.D.toFixed(2)}m`);
+    updateProfile(st.F, st.D, st.ang);
+
+    // 最近点指示线
+    if(st.near.d < 6*S){
+      nearLine.points([st.near.px, st.near.py, st.near.qx, st.near.qy]);
+      nearLine.visible(true);
+      nearText.text(dm.toFixed(2)+'m');
+      nearText.position({ x:(st.near.px+st.near.qx)/2+8, y:(st.near.py+st.near.qy)/2-18 });
+      nearText.visible(true);
+    } else { nearLine.visible(false); nearText.visible(false); }
+
+    // 状态
+    if(docked){ setStatus('✓ 已安全靠泊', 'st-safe'); return; }
+    if(st.F < 0.8){ setStatus('⚠ 横倾过大 · 干舷不足，有上浪风险！', 'st-danger'); }
+    else if(st.near.d < BLOCK_D){ setStatus('⚠ 危险距离 · 已阻止靠近', 'st-danger'); }
+    else if(st.near.d < WARN_D){ setStatus('注意 · 距离过近', 'st-warn'); }
+    else if(st.ang > 20){ setStatus('注意 · 靠泊角偏大', 'st-warn'); }
+    else { setStatus(ship.y() < 200 ? '泊位区 · 安全' : '航行中 · 安全', 'st-safe'); }
+  }
+
+  function checkDocked(st){
+    if(docked) return;
+    const ok = Math.abs(ship.x()-BERTH2_X) < 30 &&
+               Math.abs(ship.y()-MOOR_Y) < 18 &&
+               st.ang < 5 && st.near.d >= BLOCK_D;
+    if(ok){
+      docked = true;
+      successText.visible(true);
+      setStatus('✓ 已安全靠泊', 'st-safe');
+      dynLayer.draw();
+    }
+  }
+
+  function refreshHandle(){
+    const r = ship.rotation()*Math.PI/180;
+    const hx = ship.x()+Math.cos(r)*HANDLE_R, hy = ship.y()+Math.sin(r)*HANDLE_R;
+    handle.position({x:hx, y:hy});
+    handleLink.points([ship.x(), ship.y(), hx, hy]);
+    handleTip.position({x:hx+14, y:hy-8});
+  }
+
+  function updateAll(recordTrail){
+    const st = computeState();
+    if(recordTrail) pushTrail(levelOf(st.near.d));
+    updateHUD(st);
+    checkDocked(st);
+    refreshHandle();
+    dynLayer.batchDraw();
+    return st;
+  }
+
+  // ---------- 交互：拖动平移（带碰撞阻止） ----------
+  ship.on('dragmove', ()=>{
+    if(docked){ ship.position(lastSafe); return; }
+    // 限制在水域内
+    const x = Math.max(30, Math.min(W-30, ship.x()));
+    const y = Math.max(QUAY_Y+6, Math.min(H-24, ship.y()));
+    ship.position({x, y});
+    const st = computeState();
+    if(st.near.d < BLOCK_D){
+      // 阻止继续靠近：回到上一安全位置
+      ship.position({x:lastSafe.x, y:lastSafe.y});
+    } else {
+      lastSafe.x = ship.x(); lastSafe.y = ship.y(); lastSafe.rot = ship.rotation();
+    }
+    updateAll(true);
+  });
+
+  // ---------- 交互：船艏手柄旋转 ----------
+  handle.on('dragmove', ()=>{
+    if(docked){ refreshHandle(); return; }
+    const sc = stage.scaleX() || 1;
+    const p = stage.getPointerPosition();
+    const px = p.x/sc, py = p.y/sc;
+    const ang = Math.atan2(py-ship.y(), px-ship.x())*180/Math.PI;
+    const prevRot = ship.rotation();
+    ship.rotation(ang);
+    const st = computeState();
+    if(st.near.d < BLOCK_D){
+      ship.rotation(prevRot); // 旋转被阻止
+    } else {
+      lastSafe.rot = ang; lastSafe.x = ship.x(); lastSafe.y = ship.y();
+    }
+    updateAll(false);
+  });
+
+  // ---------- 重置 ----------
+  el('resetBtn').addEventListener('click', ()=>{
+    docked = false;
+    successText.visible(false);
+    trail = []; trailSafe.points([]); trailWarn.points([]); trailDanger.points([]);
+    ship.position({x:START.x, y:START.y}); ship.rotation(START.rot);
+    lastSafe = { ...START };
+    updateAll(false);
+  });
+
+  // ---------- 自适应 ----------
+  function getCss(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+  function fit(){
+    const w = container.clientWidth;
+    const sc = Math.min(1, w/W);
+    stage.width(W*sc); stage.height(H*sc);
+    stage.scale({x:sc, y:sc});
+    stage.batchDraw();
+  }
+  window.addEventListener('resize', fit);
+
+  fit();
+  updateAll(false);
+})();
+</script>
