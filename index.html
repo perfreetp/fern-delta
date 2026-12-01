@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>车辆引道驶上门桥 · 几何转向与碰擦演示</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="stage"></div>
+
+<header class="hud-card" id="titleCard">
+  <div class="title-row">
+    <span class="logo-dot"></span>
+    <h1>岸边引道 → 窄桥面门桥</h1>
+  </div>
+  <p class="subtitle">PixiJS + pixi-viewport 可缩放平移 · 自行车模型 / 前后轴连线朝向 · 前轮按转弯半径转向 · 四轮轨迹与护栏接触几何检测</p>
+  <div class="status-row">
+    <span id="statusPill" class="pill pill-run">运行中 · 路径引导</span>
+    <span id="clockText" class="clock">t = 0.0 s</span>
+  </div>
+</header>
+
+<aside class="hud-card" id="controlPanel">
+  <div class="panel-head">
+    <h2>驾驶控制台</h2>
+    <button id="btnCollapse" class="icon-btn" title="收起 / 展开控制台" aria-label="收起或展开控制台">−</button>
+  </div>
+  <div class="panel-body" id="panelBody">
+    <section class="ctrl">
+      <div class="ctrl-label">
+        <label for="speedRange">车速</label>
+        <span class="val"><b id="speedKmh">7.9</b> km/h <em id="speedMs">(2.20 m/s)</em></span>
+      </div>
+      <input id="speedRange" type="range" min="0" max="8" step="0.1" value="2.2" aria-label="车速（米每秒）">
+      <div class="preset-row" id="speedPresets">
+        <button type="button" data-v="0.4">极慢 0.4</button>
+        <button type="button" data-v="1.2">慢速 1.2</button>
+        <button type="button" data-v="2.5">中速 2.5</button>
+        <button type="button" data-v="6">快速 6</button>
+      </div>
+    </section>
+
+    <section class="ctrl">
+      <div class="mode-row">
+        <span class="ctrl-name">转向模式</span>
+        <div class="seg" id="steerMode" role="group" aria-label="转向模式">
+          <button type="button" data-mode="auto" class="active">路径引导+微调</button>
+          <button type="button" data-mode="manual">手动转角</button>
+        </div>
+      </div>
+      <div class="ctrl-label">
+        <label for="steerRange" id="steerLabel">转向微调（叠加在循迹转角上）</label>
+        <span class="val"><b id="steerDeg">0.0</b>°</span>
+      </div>
+      <input id="steerRange" type="range" min="-12" max="12" step="0.5" value="0" aria-label="转向角">
+      <div class="scale-ticks"><span>左 −12°</span><span>0</span><span>右 +12°</span></div>
+      <p class="hint-mini" id="steerHint">自动模式：δ = 路径曲率转角 atan(L·κ) + 航向/横距修正 + 此偏置。偏置加到 ±6° 以上，前轮会在桥头先蹭护栏。</p>
+      <div class="preset-row" id="expPresets">
+        <button type="button" class="preset-safe" data-preset="safe">✔ 循迹通过</button>
+        <button type="button" class="preset-hit-r" data-preset="hitR">右偏 · 蹭右栏</button>
+        <button type="button" class="preset-hit-l" data-preset="hitL">左偏 · 蹭左栏</button>
+      </div>
+    </section>
+
+    <section class="btn-row">
+      <button type="button" id="btnPlay" class="primary">⏸ 暂停</button>
+      <button type="button" id="btnReset">↺ 复位重跑</button>
+    </section>
+
+    <section class="ctrl camera-ctrl">
+      <div class="ctrl-name">视角（滚轮缩放 / 拖拽平移到渡场局部）</div>
+      <div class="btn-row wrap">
+        <button type="button" id="camLocal">渡场局部</button>
+        <button type="button" id="camFull">全局路线</button>
+        <button type="button" id="camFollow" class="toggle-btn">跟随车辆：关</button>
+      </div>
+      <label class="check-line"><input type="checkbox" id="chkGeo" checked> 几何辅助线（瞬时中心 / 转弯半径 / 转角弧）</label>
+      <label class="check-line"><input type="checkbox" id="chkTrail" checked> 四轮轨迹（后轮轨迹加亮）</label>
+    </section>
+
+    <section class="log-box">
+      <div class="ctrl-name">接触 / 事件记录</div>
+      <ul id="eventLog">
+        <li class="log-empty">尚无接触 — 让车沿急弯引道驶上窄桥，或点上方实验预设。</li>
+      </ul>
+    </section>
+  </div>
+</aside>
+
+<div id="carChip" class="car-chip" aria-live="off">
+  <div class="chip-row"><span class="chip-k">车速</span><span class="chip-v"><b id="chipSpeed">7.9</b> km/h</span></div>
+  <div class="chip-row"><span class="chip-k">前轮转角 δ</span><span class="chip-v"><b id="chipSteer">+0.0°</b></span></div>
+  <div class="chip-row"><span class="chip-k">转弯半径 R</span><span class="chip-v"><b id="chipR">∞</b> m</span></div>
+  <div class="chip-row"><span class="chip-k">离护栏最近</span><span class="chip-v" id="chipGapWrap"><b id="chipGap">0.62</b> m</span></div>
+</div>
+
+<div id="contactTag" class="contact-tag" hidden></div>
+
+<div id="hitBanner" class="hit-banner hit" hidden>
+  <div class="hit-title">⚠ 车轮碰擦护栏 — 车辆已停止</div>
+  <div id="hitDetail" class="hit-detail"></div>
+  <div class="hit-actions">
+    <button type="button" id="btnHitReset" class="primary">复位，调整转向再试</button>
+  </div>
+</div>
+
+<section id="profilePanel" class="hud-card">
+  <div class="profile-head">
+    <h2>纵断面与车身俯仰 <span class="tag">竖向示意放大</span></h2>
+    <div class="profile-readouts">
+      <span>俯仰角 <b id="pitchDeg">+0.00°</b></span>
+      <span>当前坡度 <b id="gradePct">+0.0%</b></span>
+      <span id="pitchState" class="pitch-state">近水平</span>
+    </div>
+  </div>
+  <canvas id="profileCanvas"></canvas>
+</section>
+
+<div class="hint-bar">🖱 左键拖拽平移 · 滚轮以光标为中心缩放 · 触屏双指捏合 · 空格暂停 / R 复位</div>
+<div id="errOverlay" hidden></div>
+
+<script src="vendor/pixi.min.js"></script>
+<script src="vendor/viewport.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
