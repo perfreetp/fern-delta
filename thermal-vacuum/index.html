@@ -1,0 +1,116 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230e1116'/%3E%3Ccircle cx='8' cy='8' r='4' fill='%23ffb347'/%3E%3C/svg%3E">
+<title>热真空试验 · 加热笼角系数仿真</title>
+<link rel="stylesheet" href="styles.css">
+
+<header class="topbar">
+  <div class="title">
+    <span class="dot"></span>
+    热真空试验场景 · 加热笼分区辐射加热仿真
+    <span class="sub">Babylon.js · 真实几何角系数 / 实时遮挡求交</span>
+  </div>
+  <div class="topactions">
+    <button id="btnPresetA" class="btn preset">工况A · 单区通电</button>
+    <button id="btnPresetB" class="btn preset">工况B · 多区通电</button>
+    <button id="btnOff" class="btn">全部断电</button>
+    <button id="btnResetView" class="btn">复位视角</button>
+  </div>
+</header>
+
+<div id="app">
+  <!-- 左侧:分区功率与参数 -->
+  <aside id="panelLeft" class="panel">
+    <h3>加热笼分区功率</h3>
+    <div id="zoneControls"></div>
+
+    <h3 class="mt">材料与环境</h3>
+    <div class="param">
+      <label>太阳吸收比 α<sub>s</sub> = <b id="valAlpha">0.85</b></label>
+      <input type="range" id="slAlpha" min="0.1" max="1" step="0.01" value="0.85">
+    </div>
+    <div class="param">
+      <label>红外发射率 ε = <b id="valEps">0.85</b></label>
+      <input type="range" id="slEps" min="0.1" max="1" step="0.01" value="0.85">
+    </div>
+    <div class="param">
+      <label>环境壁温 T<sub>env</sub> = <b id="valTenv">20 °C</b></label>
+      <input type="range" id="slTenv" min="-50" max="100" step="1" value="20">
+    </div>
+
+    <h3 class="mt">试件旋转(绕 Y 轴)</h3>
+    <div class="param">
+      <label>方位角 α = <b id="valRot">0.0°</b></label>
+      <input type="range" id="slRot" min="-180" max="180" step="0.5" value="0">
+    </div>
+    <div class="checkline">
+      <label><input type="checkbox" id="ckRays"> 显示选定点的遮挡判定射线</label>
+    </div>
+    <div class="checkline">
+      <label><input type="checkbox" id="ckCage" checked> 显示加热笼面板(取消可无遮挡观察云图)</label>
+    </div>
+    <div class="checkline">
+      <label><input type="checkbox" id="ckAuto" checked> 云图色标自动量程</label>
+    </div>
+    <div class="param">
+      <label>云图物理量</label>
+      <div class="seg">
+        <button id="modeQ" class="btn segbtn active">净热流 W/m²</button>
+        <button id="modeT" class="btn segbtn">平衡温度 °C</button>
+      </div>
+    </div>
+    <p class="note">
+      操作:左键拖动试件可绕轴旋转(遮挡实时重算);点击试件表面任意点读取该点净热流;
+      空白处拖动旋转视角,滚轮缩放。
+    </p>
+  </aside>
+
+  <!-- 中间:3D 场景 + 云图 -->
+  <main id="center">
+    <div id="canvasWrap">
+      <canvas id="renderCanvas"></canvas>
+      <div id="hud">
+        <div id="hudMode">当前工况:—</div>
+        <div id="hudPoint">未选定点 · 点击试件表面</div>
+      </div>
+    </div>
+    <div id="bottomStrip">
+      <div class="mapblock">
+        <div class="maphead">试件表面温度场云图(按净吸收热流着色,柱面展开:横轴方位角 θ,纵轴轴向 y)</div>
+        <canvas id="unfoldCanvas" width="820" height="230"></canvas>
+      </div>
+      <div class="barblock">
+        <canvas id="barCanvas" width="820" height="64"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <!-- 右侧:读数与工况对比 -->
+  <aside id="panelRight" class="panel">
+    <h3>选定点热流读数</h3>
+    <div id="pointInfo" class="dim">尚未在试件表面选点。</div>
+    <table id="zoneTable" class="data">
+      <thead><tr><th>分区</th><th>功率 W</th><th>F 无遮挡</th><th>F 有效</th><th>遮挡率</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="pointSummary" class="summary"></div>
+
+    <h3 class="mt">同位置工况对比</h3>
+    <table id="compareTable" class="data">
+      <thead><tr><th>工况</th><th>净热流 W/m²</th><th>平衡温度</th><th>ΔT 对A</th></tr></thead>
+      <tbody>
+        <tr id="cmpA"><td class="tag">A 单区</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr id="cmpB"><td class="tag">B 多区</td><td>—</td><td>—</td><td>—</td></tr>
+        <tr id="cmpCur"><td class="tag cur">当前设置</td><td>—</td><td>—</td><td>—</td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      平衡温度按辐射平衡 q<sub>net</sub>=εσ(T⁴−T<sub>env</sub>⁴) 估算;
+      角系数由分区微元真实几何积分得到,遮挡率 = 1−F<sub>有效</sub>/F<sub>无遮挡</sub>。
+    </p>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/9.38.0/babylon.js"></script>
+<script src="js/thermal.js"></script>
+<script src="js/app.js"></script>
