@@ -1,0 +1,129 @@
+<title>社区接种点分布模拟器</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root{
+    --bg:#dfe6ec; --card:rgba(255,255,255,.93); --ink:#23303a; --muted:#6b7b88;
+    --line:#d3dce3; --blue:#1d5fb8; --orange:#f59e0b; --old:#8a5a2b; --new:#2f6d8f;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;color-scheme:light}
+  body{padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
+    max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+  #app{max-width:1180px;margin:0 auto}
+  h1{font-size:clamp(16px,2.4vw,22px);margin:2px 0 8px;text-align:center;font-weight:800;letter-spacing:.5px}
+  #canvas-wrap{position:relative;width:100%;border-radius:14px;overflow:hidden;
+    box-shadow:0 8px 28px rgba(30,50,70,.18);background:#e6ebef}
+  #canvas-wrap svg{display:block;width:100%;height:auto}
+  .card{position:absolute;background:var(--card);backdrop-filter:blur(6px);
+    border:1px solid var(--line);border-radius:10px;padding:8px 10px;
+    box-shadow:0 3px 12px rgba(40,60,80,.12);font-size:clamp(10px,1.55vw,12.5px);line-height:1.45}
+  .card h2{margin:0 0 5px;font-size:clamp(11px,1.7vw,13.5px);font-weight:800}
+  #card-tl{top:10px;left:10px;min-width:clamp(210px,30vw,300px)}
+  #card-tr{top:10px;right:10px;min-width:clamp(170px,24vw,235px)}
+  #card-bl{bottom:92px;left:10px;max-width:min(330px,46vw)}
+  #card-br{bottom:92px;right:10px}
+  table{border-collapse:collapse;width:100%}
+  th,td{padding:2px 5px;text-align:right;white-space:nowrap;border-bottom:1px solid #e7edf1}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600;font-size:.92em}
+  .tag{display:inline-block;padding:0 6px;border-radius:9px;color:#fff;font-size:.92em;font-weight:700}
+  .tag-old{background:var(--old)} .tag-new{background:var(--new)}
+  .kv{display:flex;justify-content:space-between;gap:10px;margin:2px 0}
+  .kv b{font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)}
+  .big{font-size:clamp(14px,2vw,18px);font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums}
+  .sw{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:5px;
+    vertical-align:-2px;border:1px solid rgba(0,0,0,.15)}
+  .sw-old{background:#e8c9a0}.sw-new{background:#b9d4e6}.sw-com{background:#c7b6e0}
+  .sw-cov{background:rgba(47,143,232,.35);border-radius:50%}
+  .sw-pt{background:var(--blue);border-radius:50%;border-color:#fff}
+  #selCard .empty{color:var(--muted);padding:4px 0}
+  #selCard .row{display:flex;justify-content:space-between;gap:12px;margin:3px 0}
+  #selCard .row b{font-variant-numeric:tabular-nums}
+  #selCard .stolen{color:#b45309;font-weight:700}
+  #controls{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
+    width:calc(100% - 20px);max-width:1080px;display:flex;flex-wrap:wrap;gap:8px 18px;
+    justify-content:center;align-items:center;background:rgba(255,255,255,.95);
+    border:1px solid var(--line);border-radius:12px;padding:8px 14px;
+    box-shadow:0 3px 12px rgba(40,60,80,.15);font-size:clamp(11px,1.7vw,13px)}
+  #controls label{display:flex;align-items:center;gap:8px;font-weight:700;white-space:nowrap}
+  #controls input[type=range]{width:clamp(110px,18vw,190px);accent-color:var(--blue);cursor:pointer}
+  #controls .val{font-variant-numeric:tabular-nums;color:var(--blue);font-weight:800;min-width:64px;display:inline-block}
+  #btnPlay{border:none;background:var(--blue);color:#fff;border-radius:8px;padding:4px 12px;
+    font-weight:700;cursor:pointer;font-size:inherit;font-family:inherit}
+  #btnPlay:hover{background:#174d96}
+  .foot{font-size:.92em;color:var(--muted);margin-top:4px}
+  @media (max-width:760px){
+    #canvas-wrap .card{position:static;max-width:none;min-width:0;margin:8px 10px}
+    #canvas-wrap{overflow:visible;background:transparent;box-shadow:none;display:flex;flex-direction:column}
+    #canvas-wrap svg{order:-1}
+    #controls{position:static;transform:none;width:calc(100% - 16px);margin:8px}
+  }
+</style>
+
+<h1>社区接种点分布模拟器 · 老城区 / 新区对照</h1>
+<div id="app">
+  <div id="canvas-wrap">
+  <div class="card" id="card-tl">
+    <h2>两城区对照(实时)</h2>
+    <table>
+      <thead><tr><th>城区</th><th>点数</th><th>当前人口</th><th>覆盖人数</th><th>覆盖率</th><th>单点均覆</th><th>重叠人数</th></tr></thead>
+      <tbody>
+        <tr><td><span class="tag tag-old">老城</span></td>
+          <td id="oldPts">-</td><td id="oldPop">-</td><td id="oldCov">-</td>
+          <td id="oldRate">-</td><td id="oldPer">-</td><td id="oldOver">-</td></tr>
+        <tr><td><span class="tag tag-new">新区</span></td>
+          <td id="newPts">-</td><td id="newPop">-</td><td id="newCov">-</td>
+          <td id="newRate">-</td><td id="newPer">-</td><td id="newOver">-</td></tr>
+      </tbody>
+    </table>
+    <div class="foot">重叠人数 = 各点理论覆盖之和 − 实际不重复覆盖;老城区点密、重叠高,新区点疏、单点覆盖大。</div>
+  </div>
+
+  <div class="card" id="card-tr">
+    <h2>全局总览</h2>
+    <div class="kv"><span class="muted">规划总人口</span><b id="gPop">-</b></div>
+    <div class="kv"><span class="muted">地图上总人口</span><b id="gHere">-</b></div>
+    <div class="kv"><span class="muted">实际覆盖人数</span><b class="big" id="gCov">-</b></div>
+    <div class="kv"><span class="muted">总覆盖率</span><b id="gRate">-</b></div>
+    <div class="kv"><span class="muted">步行覆盖半径</span><b id="gRadius">-</b></div>
+    <div class="foot">通勤只让人口在住宅与商务区间移动,地图总人口不变;分城区人口随时间轴变化。</div>
+  </div>
+
+  <div class="card" id="card-bl">
+    <h2>接种点详情</h2>
+    <div id="selCard"><div class="empty">点击地图上的接种点(蓝点),查看它的覆盖人数、最远覆盖距离和被相邻点抢走的人数。</div></div>
+  </div>
+
+  <div class="card" id="card-br">
+    <h2>图例</h2>
+    <div><span class="sw sw-old"></span>老城住宅区块</div>
+    <div><span class="sw sw-new"></span>新区住宅区块</div>
+    <div><span class="sw sw-com"></span>商业办公区(通勤目的地)</div>
+    <div><span class="sw sw-cov"></span>步行覆盖圈(越深=距离越近/重叠越多)</div>
+    <div><span class="sw sw-pt"></span>接种点(数字为编号)</div>
+    <div class="foot">覆盖权重随步行距离线性衰减至 0;相交区域因半透明叠加自然加深。</div>
+  </div>
+
+  <div id="controls">
+    <label>人口密度
+      <input type="range" id="slDensity" min="0.60" max="1.80" step="0.05" value="1.00">
+      <span class="val" id="vDensity">1.00×</span>
+    </label>
+    <label>接种点数量
+      <input type="range" id="slPoints" min="4" max="20" step="1" value="10">
+      <span class="val" id="vPoints">10 个</span>
+    </label>
+    <label>时间轴
+      <input type="range" id="slTime" min="6" max="20" step="0.25" value="9">
+      <button id="btnPlay" type="button">▶ 播放</button>
+      <span class="val" id="vTime">09:00 上午</span>
+    </label>
+  </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/two.js/0.8.0/two.min.js"></script>
+<script src="app.js"></script>
