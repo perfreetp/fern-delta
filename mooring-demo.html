@@ -1,0 +1,581 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, viewport-fit=cover">
+<title>码头系缆桩受力变形交互演示</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --fg:#16233a; --panel:#ffffff; --line:#d7e0ec;
+    --accent:#0b6e99; --accent2:#e8731c; --ok:#2e7d32; --warn:#f9a825; --bad:#c62828;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f1622; --fg:#e6edf6; --panel:#172234; --line:#28384f;
+      --accent:#4db3e0; --accent2:#f0924a; --ok:#66bb6a; --warn:#fdd663; --bad:#ef5350;
+      color-scheme:dark;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 24px max(14px,env(safe-area-inset-left));
+  }
+  h1{font-size:20px;margin:2px 0 2px}
+  .sub{color:var(--fg);opacity:.65;font-size:12.5px;margin-bottom:12px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  button{
+    border:1px solid var(--line);background:var(--panel);color:var(--fg);
+    padding:7px 14px;border-radius:8px;font-size:13.5px;cursor:pointer;
+  }
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.primary.active{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+  .wrap{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .scene-card{
+    flex:3 1 680px;min-width:320px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:10px;overflow:hidden;
+  }
+  #scene{position:relative;border-radius:10px;overflow:hidden}
+  #scene svg{display:block;width:100%;height:auto;touch-action:none;cursor:default;user-select:none}
+  #label-layer{position:absolute;inset:0;pointer-events:none}
+  .vlabel{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    line-height:1.2;will-change:transform}
+  .vlabel.halo{text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+  .vlabel .box{background:rgba(255,255,255,.85);border-radius:5px;padding:1px 6px}
+  .hint{font-size:12px;opacity:.7;margin:8px 4px 2px}
+  .panel{flex:1 1 330px;min-width:300px;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .card h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .dot{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:12.5px;margin:6px 0}
+  .kv b{font-variant-numeric:tabular-nums}
+  .bar{height:9px;border-radius:5px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden;margin-top:6px}
+  .bar > i{display:block;height:100%;border-radius:5px;background:var(--ok);transition:width .15s,background .15s}
+  .eta-val{font-weight:700;font-variant-numeric:tabular-nums}
+  .card.over{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 35%,transparent)}
+  .tag{font-size:11px;padding:1px 7px;border-radius:20px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+  .tag.red{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .slider-row{display:grid;grid-template-columns:74px 1fr 62px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}
+  .slider-row b{text-align:right;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{border:1px solid var(--line);padding:5px 7px;text-align:center;vertical-align:middle}
+  th{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+  td.cell{text-align:left;line-height:1.45}
+  .table-scroll{overflow-x:auto}
+  .legend{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:4px}
+  .gradient{flex:1;height:12px;border-radius:6px;background:linear-gradient(90deg,#2e7d32,#f9a825,#c62828,#7b0f17)}
+  details{font-size:12.5px}
+  details p{margin:6px 0;opacity:.85}
+  code{background:color-mix(in srgb,var(--line) 55%,transparent);padding:1px 5px;border-radius:5px;font-size:11.5px}
+  .first-warn{color:var(--bad);font-weight:700}
+  .first-ok{color:var(--ok);font-weight:700}
+</style>
+
+<div class="toolbar">
+  <button id="btn-short" class="primary active">短缆工况(船岸间距 2.5 m)</button>
+  <button id="btn-long" class="primary">长缆工况(船岸间距 5.5 m)</button>
+  <button id="btn-reset">复位本工况</button>
+  <span class="tag" id="preset-tag">当前:短缆</span>
+</div>
+
+<div class="wrap">
+  <div class="scene-card">
+    <div id="scene"></div>
+    <div class="hint">操作:拖动桩上<b>白色圆点</b>改变系点高度 h;拖动系点旁<b>角度旋钮</b>改变缆绳水平角 α(俯视图椭圆内的引线)。船体位移与桩身变形已放大 12× 显示。</div>  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h3>环境载荷(船体合力)</h3>
+      <div class="slider-row"><span>风载 Fw</span><input id="sl-wind" type="range" min="0" max="40" step="1" value="14"><b id="v-wind">14.0 kN</b></div>
+      <div class="slider-row"><span>流载 Fc</span><input id="sl-cur" type="range" min="0" max="25" step="0.5" value="9"><b id="v-cur">9.0 kN</b></div>
+      <div class="kv">
+        <span>横向合力 Fy</span><b id="v-fy">—</b>
+        <span>纵向分力 Fx</span><b id="v-fx">—</b>
+        <span>合力 R</span><b id="v-r">—</b>
+      </div>
+    </div>
+    <div id="cards"></div>
+    <div class="card">
+      <h3>短缆 / 长缆对照读数</h3>
+      <div class="table-scroll"><table id="cmp-table"></table></div>
+      <p style="font-size:12px;margin:8px 0 0;opacity:.8">λ = 1/η 为按当前载荷比例继续增载时达到许用弯矩的倍数,λ 最小者最先超限。两列均按当前滑块与各工况系点设置实时求解。</p>
+    </div>
+    <div class="card">
+      <h3>桩身弯矩比色标</h3>
+      <div class="legend"><span>0</span><div class="gradient"></div><span>≥[M]</span></div>
+      <details style="margin-top:8px">
+        <summary>模型与假设</summary>
+        <p>① 缆绳视为弹性杆,刚度 <code>k=EA/L</code>。平面内角 α 决定绳向:水平投影 <code>ℓh=g/cosα</code>,绳长 <code>L=√(ℓh²+Δh²)</code>;船体仅做小幅刚体平移,整体平衡 <code>K·u=F</code>,其中 <code>K=Σk·d·dᵀ</code>;张力 <code>T=k·ΔL</code>,松弛时自动退出工作。</p>
+        <p>② 系缆桩为底部固定的悬臂梁(钢管桩 D=273 mm,t=10 mm,E=206 GPa,H=3 m),系点高度 h 处受水平集中力:<code>M(z)=F(h-z)</code>;系点以上 <code>δ(z)=Fh²(3z-h)/(6EI)</code>。</p>
+        <p>③ 水平角 α 将水平张力分解为强轴(沿码头方向)与弱轴(出海方向)分量,圆管带靠船件按异强度截面处理,采用线性相互作用 <code>η=Mx/[Mx]+My/[My]</code>,η≥1 即达到许用弯矩。</p>
+        <p>④ 短/长缆工况仅改变船岸间距 g,从而改变各绳真实长度 L 与刚度分配;示意图为立面展开,变形经放大仅作教学演示。</p>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/two.js@0.8.12/build/two.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============ 工程常量( kN · m 制 ) ============ */
+const W=1100, HH=660;
+const SCALE=58;            // 像素/米
+const VIS=12;              // 变形视觉放大倍数
+const POST_H=3.0;          // 桩高 m
+const EI=14850;            // 钢管桩抗弯刚度 kN·m²
+const MAL_X=84;            // 强轴许用弯矩 kN·m
+const MAL_Y=56;            // 弱轴许用弯矩
+const ROPE_EA=900;         // 缆绳轴向刚度 kN
+const BASE_Y=205;          // 桩底(码头面)屏幕 y
+const N_SEG=22;            // 桩身分段数
+const BOL_COLORS=["#2f6fb0","#d98a16","#7d4fb0"];
+const BOL_NAMES=["A 桩(艉缆)","B 桩(横缆)","C 桩(艏缆)"];
+
+/* ============ 两个工况的完整状态 ============ */
+function defaultBollards(xs){
+  return xs.map((bx,i)=>({
+    bx, h:[2.4,2.0,2.4][i], alpha:[-30,20,30][i]
+  }));
+}
+const states={
+  short:{ g:2.5, boatY:400, bollards:defaultBollards([360,560,760]) },
+  long: { g:5.5, boatY:470, bollards:defaultBollards([270,560,850]) }
+};
+let active=(location.hash==="#long")?"long":"short";
+const env={wind:14, current:9};
+
+/* 船体局部坐标下的三个导缆孔:艉、舯、艏 —— 与 A/B/C 桩一一对应 */
+const BOAT_CX=560;
+const FAIR_LOCAL=[[-218,-8],[0,-16],[218,-8]];
+function fairleads(st){
+  return FAIR_LOCAL.map(p=>({x:BOAT_CX+p[0], y:st.boatY+p[1]}));
+}
+function tieNominal(b){ return {x:b.bx, y:BASE_Y-b.h*SCALE}; }
+
+/* ============ Two 初始化 ============ */
+const sceneEl=document.getElementById("scene");
+const two=new Two({type:Two.Types.svg,width:W,height:HH}).appendTo(sceneEl);
+const svg=two.renderer.domElement;
+
+/* ---- HTML 覆盖标签层(规避 Two 的 SVG DOM 重建与中文渲染问题) ---- */
+const labelLayer=document.createElement("div");
+labelLayer.id="label-layer";
+sceneEl.appendChild(labelLayer);
+const svgLabels=[];
+function makeSvgText(opt){
+  const el=document.createElement("div");
+  el.className="vlabel"+(opt.halo===false?"":" halo");
+  el.style.fontSize=(opt.size||13)+"px";
+  el.style.fontWeight=opt.bold?"700":"400";
+  el.style.color=opt.fill||"#16233a";
+  if(opt.anchor==="start")el.style.transform="translate(0,-50%)";
+  let box=null;
+  if(opt.halo===false){box=document.createElement("span");box.className="box";box.style.color=opt.fill||"#16233a";el.appendChild(box);}
+  labelLayer.appendChild(el);
+  const entry={el,
+    get x(){return this._x;},set x(v){this._x=v;layout();},
+    get y(){return this._y;},set y(v){this._y=v;layout();},
+    set text(v){ if(box)box.textContent=v; else el.textContent=v; },
+    set color(v){el.style.color=v; if(box)box.style.color=v;}};
+  entry._x=opt.x||0; entry._y=opt.y||0;
+  entry.text=opt.text||"";
+  svgLabels.push(entry);
+  return entry;
+}
+// SVG 逻辑坐标 → 覆盖层百分比位置(随容器宽度自适应)
+function layout(){
+  for(const e of svgLabels){
+    e.el.style.left=((e._x||0)/W*100)+"%";
+    e.el.style.top=((e._y||0)/HH*100)+"%";
+  }
+}
+
+/* ---- 静态背景:码头、水面 ---- */
+const quay=two.makeRectangle(W/2,70,W,140);
+quay.fill="#c9d2dc";quay.noStroke();
+const quayFace=two.makeRectangle(W/2,178,W,54);
+quayFace.fill="#aeb9c6";quayFace.noStroke();
+makeSvgText({x:40,y:99,text:"码头面(固定端)",size:14,fill:"#5a6b80",bold:true,anchor:"start"});
+for(let x=40;x<W;x+=90){
+  const hx=two.makeRectangle(x,150,46,6);hx.fill="#8fa0b0";hx.noStroke();
+}
+const water=two.makeRectangle(W/2,(BASE_Y+HH)/2+18,W,HH-BASE_Y-36);
+water.fill="#cfe8f5";water.noStroke();
+const waves=[];
+for(let j=0;j<5;j++){
+  const pts=[];
+  for(let x=0;x<=W;x+=40) pts.push(new Two.Vector(x, BASE_Y+30+j*82));
+  const line=two.makePath(pts,false);
+  line.stroke="#9ccbe2";line.linewidth=2;line.noFill();line.opacity=.7;
+  waves.push({line,phase:j*1.3});
+}
+makeSvgText({x:W-190,y:HH-14,text:"立面示意 · 变形放大 ×12",size:13,fill:"#5a7a90"});
+
+/* ---- 渔船(侧视) ---- */
+const boat=two.makeGroup();
+const hullPts=[[-235,10],[-218,-14],[200,-14],[238,6],[205,34],[-205,34]];
+const hull=two.makePolygon(hullPts.map(p=>new Two.Vector(p[0],p[1])),true);
+hull.fill="#e9f0f6";hull.stroke="#33566e";hull.linewidth=2.5;boat.add(hull);
+const stripe=two.makePolygon([[-205,18],[205,18],[196,27],[-198,27]].map(p=>new Two.Vector(p[0],p[1])),true);
+stripe.fill="#c0392b";stripe.noStroke();boat.add(stripe);
+const cabin=two.makeRectangle(-40,-40,120,30);cabin.fill="#f5f8fb";cabin.stroke="#33566e";cabin.linewidth=2;boat.add(cabin);
+const house=two.makeRectangle(-10,-66,64,22);house.fill="#f5f8fb";house.stroke="#33566e";house.linewidth=2;boat.add(house);
+for(let i=0;i<3;i++){const w=two.makeRectangle(-32+i*24,-66,14,11);w.fill="#7fb8d8";w.noStroke();boat.add(w);}
+const mast=two.makeLine(70,-14,70,-105);mast.stroke="#33566e";mast.linewidth=4;boat.add(mast);
+const boom=two.makeLine(70,-92,150,-58);boom.stroke="#33566e";boom.linewidth=3.5;boat.add(boom);
+const derrick=two.makeLine(-120,-14,-160,-70);derrick.stroke="#33566e";derrick.linewidth=3.5;boat.add(derrick);
+// 导缆孔与护舷
+const fairDots=FAIR_LOCAL.map(p=>{
+  const c=two.makeCircle(p[0],p[1],6);c.fill="#ffd34d";c.stroke="#8a6d1f";c.linewidth=2;boat.add(c);return c;
+});
+[-180,180].forEach(x=>{const f=two.makeCircle(x,30,9);f.fill="#222";f.noStroke();boat.add(f);});
+const lblStern=makeSvgText({x:0,y:0,text:"艉",size:13,fill:"#33566e",bold:true});
+const lblBow=makeSvgText({x:0,y:0,text:"艏",size:13,fill:"#33566e",bold:true});
+const lblName=makeSvgText({x:0,y:0,text:"渔船",size:13,fill:"#33566e",bold:true});
+
+/* ---- 动态对象:桩、缆绳、手柄、标签 ---- */
+const posts=states.short.bollards.map((b,i)=>{
+  const g=two.makeGroup();
+  const segs=[];
+  for(let s=0;s<N_SEG;s++){
+    const ln=two.makeLine(0,0,0,1);ln.linewidth=17;ln.cap="round";g.add(ln);segs.push(ln);
+  }
+  const cap=two.makeCircle(0,0,10);cap.fill="#46566b";cap.stroke="#22303f";cap.linewidth=2;g.add(cap);
+  const plate=two.makeRectangle(0,8,44,10);plate.fill="#7a8aa0";plate.noStroke();g.add(plate);
+  const dLabel=makeSvgText({x:0,y:0,text:"",size:12,fill:"#16233a",bold:true});
+  const etaBadge=makeSvgText({x:0,y:0,text:"",size:12,fill:"#16233a",bold:true});
+  // 高度手柄
+  const hKnob=two.makeCircle(0,0,9);hKnob.fill="#ffffff";hKnob.stroke=BOL_COLORS[i];hKnob.linewidth=3.5;g.add(hKnob);
+  // 水平角俯视指示(椭圆 + 引线 + 旋钮)
+  const ell=two.makeEllipse(0,0,32,12);ell.noFill();ell.stroke=BOL_COLORS[i];ell.linewidth=1.5;ell.dashes=[4,3];ell.opacity=.8;g.add(ell);
+  const radial=two.makeLine(0,0,0,0);radial.stroke=BOL_COLORS[i];radial.linewidth=2;g.add(radial);
+  const aKnob=two.makeCircle(0,0,7);aKnob.fill=BOL_COLORS[i];aKnob.stroke="#fff";aKnob.linewidth=2;g.add(aKnob);
+  const aLabel=makeSvgText({x:0,y:0,text:"",size:11.5,fill:BOL_COLORS[i],bold:true});
+  return {g,segs,cap,plate,dLabel,etaBadge,hKnob,ell,radial,aKnob,aLabel};
+});
+
+const ropes=BOL_NAMES.map((_,i)=>{
+  const ln=two.makeLine(0,0,0,0);ln.stroke=BOL_COLORS[i];ln.linewidth=3;ln.cap="round";
+  const txt=makeSvgText({x:0,y:0,text:"",size:12.5,fill:BOL_COLORS[i],bold:true});
+  return {ln,txt};
+});
+
+/* ============ 物理求解(平面工程坐标系:x 沿码头,y 出海) ============ */
+const Z_FAIR=1.0;   // 导缆孔相对系点基准的高程差参数,m
+function envForce(){
+  return {x:0.18*env.current, y:env.wind+0.98*env.current};
+}
+function solve(st){
+  const activeRope=[true,true,true];
+  const T=[0,0,0]; let u={x:0,y:0};
+  // 每根绳:α 为绳的平面角,水平投影 ℓh=g/cosα,绳长含垂直落差
+  const geo=st.bollards.map(b=>{
+    const al=b.alpha*Math.PI/180;
+    const lh=st.g/Math.cos(al);
+    const dv=Math.max(b.h-Z_FAIR,0.1);
+    const L=Math.hypot(lh,dv);
+    return {al,lh,dv,L,k:ROPE_EA/L,dx:Math.sin(al),dy:Math.cos(al)};
+  });
+  for(let it=0;it<4;it++){
+    const K=[[0,0],[0,0]];
+    geo.forEach((q,i)=>{
+      if(!activeRope[i])return;
+      K[0][0]+=q.k*q.dx*q.dx; K[0][1]+=q.k*q.dx*q.dy; K[1][1]+=q.k*q.dy*q.dy;
+    });
+    K[1][0]=K[0][1];
+    const F=envForce(), det=K[0][0]*K[1][1]-K[0][1]*K[1][0];
+    if(Math.abs(det)<1e-12) break;
+    u={x:(F.x*K[1][1]-K[0][1]*F.y)/det, y:(-K[0][1]*F.x+K[0][0]*F.y)/det};
+    let slack=false;
+    geo.forEach((q,i)=>{
+      if(!activeRope[i]){T[i]=0;return;}
+      const ext=q.dx*u.x+q.dy*u.y;   // 船向海侧位移 → 绳伸长
+      const ti=q.k*ext;
+      if(ti<0){activeRope[i]=false;slack=true;T[i]=0;} else T[i]=ti;
+    });
+    if(!slack) break;
+  }
+  const list=st.bollards.map((b,i)=>{
+    const q=geo[i];
+    const Th=T[i]*q.lh/q.L;              // 张力的水平分量
+    const Fs=Th*Math.sin(q.al);          // 强轴水平力(沿码头,带符号)
+    const Fw=Th*Math.cos(q.al);          // 弱轴水平力(出海方向)
+    const Mx=Math.abs(Fs)*b.h, My=Fw*b.h;
+    const eta=Mx/MAL_X+My/MAL_Y;
+    const dTop=defTop(Fs,b.h), dTopW=defTop(Fw,b.h);
+    return {T:T[i],Th,Fs,Fw,Mx,My,eta,dTop,dTopW,L:q.L,slack:T[i]<=0};
+  });
+  return {T,u,list};
+}
+function defTop(F,h){
+  // 桩顶(z=H)挠度,m
+  return F*h*h*(3*POST_H-h)/(6*EI);
+}
+function defAt(F,z,h){
+  if(z<=h) return F*z*z*(3*h-z)/(6*EI);
+  return F*h*h*(3*z-h)/(6*EI);
+}
+function momAt(F,z,h){ return z<h?Math.abs(F)*(h-z):0; }
+
+function momentColor(r){
+  const x=Math.min(r,1);
+  const hue=120*(1-x);
+  const sat=r>1?0:85;
+  return r>1 ? "#7b0f17" : "hsl("+hue.toFixed(0)+","+sat+"%,45%)";
+}
+
+/* ============ 渲染 ============ */
+let sol=solve(states[active]);
+let drag=null; // {type:'h'|'a', i}
+const hitTargets=[];
+
+function render(){
+  const st=states[active];
+  sol=solve(st);
+  const F=envForce();
+  // 船体位移视觉
+  const boatDX=sol.u.x*SCALE*VIS, boatDY=sol.u.y*SCALE*VIS;
+  boat.position.set(BOAT_CX+boatDX, st.boatY+boatDY);
+  [ [lblStern,-228,-24],[lblBow,216,-24],[lblName,0,12] ].forEach(t=>{
+    t[0].x=BOAT_CX+boatDX+t[1]; t[0].y=st.boatY+boatDY+t[2];
+  });
+  const fls=fairleads(st).map((p,i)=>({
+    x:p.x+boatDX, y:p.y+boatDY + Math.sin(two.frameCount/30+i)*1.6
+  }));
+
+  hitTargets.length=0;
+
+  st.bollards.forEach((b,i)=>{
+    const r=sol.list[i], P=posts[i];
+    // 变形后系点
+    const tieX=b.bx+defAt(r.Fs,b.h,b.h)*SCALE*VIS;
+    const tieY=BASE_Y-b.h*SCALE;
+
+    // 缆绳(标签偏向船侧,避开桩身读数)
+    const fl=fls[i];
+    ropes[i].ln.vertices[0].set(fl.x,fl.y);
+    ropes[i].ln.vertices[1].set(tieX,tieY);
+    const mx=fl.x*0.62+tieX*0.38, my=fl.y*0.62+tieY*0.38;
+    ropes[i].txt.x=mx; ropes[i].txt.y=my+4;
+    ropes[i].txt.text=(r.slack?"松弛":("T="+r.T.toFixed(2)+" kN"));
+    ropes[i].ln.opacity=r.slack ? 0.35 : 1;
+
+    // 桩身分段
+    for(let s=0;s<N_SEG;s++){
+      const z0=POST_H*s/N_SEG, z1=POST_H*(s+1)/N_SEG, zm=(z0+z1)/2;
+      const x0=b.bx+defAt(r.Fs,z0,b.h)*SCALE*VIS;
+      const x1=b.bx+defAt(r.Fs,z1,b.h)*SCALE*VIS;
+      const y0=BASE_Y-z0*SCALE, y1=BASE_Y-z1*SCALE;
+      P.segs[s].vertices[0].set(x0,y0);
+      P.segs[s].vertices[1].set(x1,y1);
+      const etaZ=momAt(r.Fs,zm,b.h)/MAL_X+momAt(r.Fw,zm,b.h)/MAL_Y;
+      P.segs[s].stroke=momentColor(etaZ);
+    }
+    const topX=b.bx+defAt(r.Fs,POST_H,b.h)*SCALE*VIS;
+    P.cap.position.set(topX,BASE_Y-POST_H*SCALE);
+    P.plate.position.set(b.bx,BASE_Y+8);
+    P.dLabel.x=topX; P.dLabel.y=BASE_Y-POST_H*SCALE-20;
+    P.dLabel.text="δx="+ Math.abs(r.dTop*1000).toFixed(2)+" mm";
+    P.etaBadge.x=b.bx; P.etaBadge.y=BASE_Y+64;
+    P.etaBadge.text="η="+r.eta.toFixed(3);
+    P.etaBadge.color=r.eta>=1?"#c62828":"#16233a";
+
+    // 系点高度手柄(随桩弯曲)
+    P.hKnob.position.set(tieX,tieY);
+    // 水平角俯视椭圆指示
+    P.ell.position.set(tieX,tieY);
+    const al=b.alpha*Math.PI/180;
+    const kx=tieX+Math.sin(al)*32, ky=tieY+Math.cos(al)*12;
+    P.radial.vertices[0].set(tieX,tieY);
+    P.radial.vertices[1].set(kx,ky);
+    P.aKnob.position.set(kx,ky);
+    P.aLabel.x=kx; P.aLabel.y=ky-12;
+    P.aLabel.text="α="+b.alpha.toFixed(0)+"°";
+
+    hitTargets.push({x:tieX,y:tieY,r:13,type:"h",i});
+    hitTargets.push({x:kx,y:ky,r:11,type:"a",i});
+  });
+
+  updateCards(st);
+  renderTable();
+}/* ============ 右侧读数卡 ============ */
+const cardsEl=document.getElementById("cards");
+BOL_NAMES.forEach((nm,i)=>{
+  const el=document.createElement("div");
+  el.className="card"; el.id="card-"+i;
+  el.innerHTML='<h3><span class="dot" style="background:'+BOL_COLORS[i]+'"></span>'+nm+
+    '<span class="tag" id="tag-'+i+'"></span></h3>'+
+    '<div class="kv">'+
+    '<span>系点高度 h</span><b id="c-h-'+i+'"></b>'+
+    '<span>水平角 α</span><b id="c-a-'+i+'"></b>'+
+    '<span>缆绳张力 T</span><b id="c-t-'+i+'"></b>'+
+    '<span>绳长 L / 刚度 k</span><b id="c-l-'+i+'"></b>'+
+    '<span>强轴弯矩 Mx</span><b id="c-mx-'+i+'"></b>'+
+    '<span>弱轴弯矩 My</span><b id="c-my-'+i+'"></b>'+
+    '<span>桩顶 δx / δy</span><b id="c-d-'+i+'"></b>'+
+    '</div><div>相互作用比 <span class="eta-val" id="c-e-'+i+'"></span></div>'+
+    '<div class="bar"><i id="c-bar-'+i+'"></i></div>';
+  cardsEl.appendChild(el);
+});
+
+function updateCards(st){
+  sol.list.forEach((r,i)=>{
+    const b=st.bollards[i];
+    document.getElementById("c-h-"+i).textContent=b.h.toFixed(2)+" m";
+    document.getElementById("c-a-"+i).textContent=b.alpha.toFixed(0)+"°";
+    document.getElementById("c-t-"+i).textContent=r.slack?"松弛(0)":r.T.toFixed(2)+" kN";
+    const k=ROPE_EA/r.L;
+    document.getElementById("c-l-"+i).textContent=r.L.toFixed(2)+" m / "+k.toFixed(0)+" kN·m⁻¹";
+    document.getElementById("c-mx-"+i).textContent=r.Mx.toFixed(2)+" kN·m";
+    document.getElementById("c-my-"+i).textContent=r.My.toFixed(2)+" kN·m";
+    document.getElementById("c-d-"+i).textContent=Math.abs(r.dTop*1000).toFixed(2)+" / "+Math.abs(r.dTopW*1000).toFixed(2)+" mm";
+    document.getElementById("c-e-"+i).textContent=r.eta.toFixed(3);
+    const bar=document.getElementById("c-bar-"+i);
+    bar.style.width=Math.min(r.eta*100,100)+"%";
+    bar.style.background=r.eta>=1?"var(--bad)":(r.eta>=0.7?"var(--warn)":"var(--ok)");
+    document.getElementById("card-"+i).classList.toggle("over",r.eta>=1);
+    const tag=document.getElementById("tag-"+i);
+    if(r.eta>=1){tag.textContent="达到许用弯矩";tag.className="tag red";}
+    else if(r.eta>1e-6){tag.textContent="λ="+(1/r.eta).toFixed(1);tag.className="tag";}
+    else{tag.textContent="松弛";tag.className="tag";}
+  });
+  const F=envForce();
+  document.getElementById("v-fy").textContent=F.y.toFixed(1)+" kN";
+  document.getElementById("v-fx").textContent=F.x.toFixed(1)+" kN";
+  document.getElementById("v-r").textContent=Math.hypot(F.x,F.y).toFixed(1)+" kN";
+}
+
+/* ============ 对照快照表:实时求解两个工况 ============ */
+function buildSnapshot(s){
+  const eta=s.list.map(r=>r.eta);
+  let first=-1,maxV=0;
+  eta.forEach((e,i)=>{ if(e>maxV){maxV=e;first=i;}});
+  return {
+    T:s.list.map(r=>r.T), eta,
+    dx:s.list.map(r=>Math.abs(r.dTop)*1000),
+    lambda:eta.map(e=>e>0?1/e:null), first
+  };
+}
+function renderTable(){
+  const snap={short:buildSnapshot(solve(states.short)), long:buildSnapshot(solve(states.long))};
+  const t=document.getElementById("cmp-table");
+  let html='<tr><th>桩位</th><th>短缆 g=2.5m</th><th>长缆 g=5.5m</th></tr>';
+  for(let i=0;i<3;i++){
+    html+='<tr><td style="white-space:nowrap"><span class="dot" style="background:'+BOL_COLORS[i]+'"></span> '+["A","B","C"][i]+' 桩</td>';
+    ["short","long"].forEach(k=>{
+      const s=snap[k];
+      html+='<td class="cell">'+
+        "T "+s.T[i].toFixed(2)+" kN<br>η "+s.eta[i].toFixed(3)+
+        " · δx "+s.dx[i].toFixed(2)+" mm<br>λ "+(s.lambda[i]===null?"—":s.lambda[i].toFixed(1))+
+        "</td>";
+    });
+    html+="</tr>";
+  }
+  html+='<tr><td>最先达到 [M]</td>';
+  ["short","long"].forEach(k=>{
+    const s=snap[k];
+    html+='<td class="'+(s&&s.first>=0?"first-warn":"")+'">'+(s&&s.first>=0?["A","B","C"][s.first]+" 桩(λ="+s.lambda[s.first].toFixed(1)+")":"—")+"</td>";
+  });
+  html+="</tr>";
+  t.innerHTML=html;
+}
+
+/* ============ 指针交互 ============ */
+function toScene(e){
+  const r=svg.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*W/r.width, y:(e.clientY-r.top)*HH/r.height};
+}
+svg.addEventListener("pointerdown",e=>{
+  const p=toScene(e);
+  for(const t of hitTargets){
+    if(Math.hypot(p.x-t.x,p.y-t.y)<=t.r){drag={type:t.type,i:t.i};svg.setPointerCapture(e.pointerId);e.preventDefault();break;}
+  }
+});
+svg.addEventListener("pointermove",e=>{
+  const p=toScene(e);
+  if(drag){
+    const b=states[active].bollards[drag.i];
+    if(drag.type==="h"){
+      b.h=Math.min(POST_H-0.1,Math.max(0.6,(BASE_Y-p.y)/SCALE));
+    }else{
+      b.alpha=Math.min(60,Math.max(-60,(p.x-b.bx)/1.2));
+    }
+    render();
+  }else{
+    let over=false;
+    for(const t of hitTargets){ if(Math.hypot(p.x-t.x,p.y-t.y)<=t.r){over=true;break;} }
+    svg.style.cursor=over?"pointer":"default";
+  }
+});
+["pointerup","pointercancel"].forEach(ev=>svg.addEventListener(ev,()=>drag=null));
+
+/* ============ 控件 ============ */
+function bindSlider(id,vid,key){
+  const sl=document.getElementById(id);
+  sl.addEventListener("input",()=>{
+    env[key]=parseFloat(sl.value);
+    document.getElementById(vid).textContent=env[key].toFixed(1)+" kN";
+    render();
+  });
+}
+bindSlider("sl-wind","v-wind","wind");
+bindSlider("sl-cur","v-cur","current");
+
+function switchPreset(k){
+  active=k;
+  history.replaceState(null,"","#"+k);
+  document.getElementById("btn-short").classList.toggle("active",k==="short");
+  document.getElementById("btn-long").classList.toggle("active",k==="long");
+  document.getElementById("preset-tag").textContent="当前:"+(k==="short"?"短缆":"长缆");
+  render();
+}
+addEventListener("hashchange",()=>{
+  const k=location.hash==="#long"?"long":"short";
+  if(k!==active) switchPreset(k);
+});
+document.getElementById("btn-short").addEventListener("click",()=>switchPreset("short"));
+document.getElementById("btn-long").addEventListener("click",()=>switchPreset("long"));
+document.getElementById("btn-reset").addEventListener("click",()=>{
+  const xs=active==="short"?[360,560,760]:[270,560,850];
+  states[active].bollards=defaultBollards(xs);
+  render();
+});
+
+/* ============ 动画:水面波纹 ============ */
+two.bind("update",frame=>{
+  waves.forEach(w=>{
+    const base=Math.round(w.phase/1.3)*82;
+    w.line.vertices.forEach((v,i)=>{
+      v.y=BASE_Y+30+base+Math.sin(frame/22+i*0.9+w.phase)*3;
+    });
+  });
+  if(!drag) render();
+});
+
+/* ============ 初始化 ============ */
+layout();
+// URL 参数支持:#long?wind=40&cur=25 便于分享特定工况
+(function applyUrlParams(){
+  const q=location.hash.split("?")[1];
+  if(!q)return;
+  new URLSearchParams(q).forEach((v,k)=>{
+    if(k==="wind"||k==="cur"){
+      env[k]=parseFloat(v);
+      const id=k==="wind"?"sl-wind":"sl-cur", vid=k==="wind"?"v-wind":"v-cur";
+      const sl=document.getElementById(id);
+      sl.value=env[k];
+      document.getElementById(vid).textContent=env[k].toFixed(1)+" kN";
+    }
+  });
+})();
+document.getElementById("btn-short").classList.toggle("active",active==="short");
+document.getElementById("btn-long").classList.toggle("active",active==="long");
+document.getElementById("preset-tag").textContent="当前:"+(active==="short"?"短缆":"长缆");
+render();
+two.play();
+
+})();
+</script>

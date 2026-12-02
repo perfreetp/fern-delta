@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>t</title>
+</head><body><iframe src="../mooring-demo.html" style="width:1200px;height:1600px"></iframe>
+<script>
+addEventListener('load',()=>{
+  const w=document.querySelector('iframe').contentWindow;
+  setTimeout(()=>{
+    const sl=w.document.getElementById('sl-wind');
+    sl.value=40; sl.dispatchEvent(new w.Event('input'));
+    const sl2=w.document.getElementById('sl-cur');
+    sl2.value=25; sl2.dispatchEvent(new w.Event('input'));
+  },300);
+});
+</script>
+</body></html>

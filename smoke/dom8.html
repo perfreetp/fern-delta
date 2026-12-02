@@ -1,0 +1,584 @@
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, viewport-fit=cover">
+<title>码头系缆桩受力变形交互演示</title>
+<style>
+  :root{
+    --bg:#f4f7fb; --fg:#16233a; --panel:#ffffff; --line:#d7e0ec;
+    --accent:#0b6e99; --accent2:#e8731c; --ok:#2e7d32; --warn:#f9a825; --bad:#c62828;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0f1622; --fg:#e6edf6; --panel:#172234; --line:#28384f;
+      --accent:#4db3e0; --accent2:#f0924a; --ok:#66bb6a; --warn:#fdd663; --bad:#ef5350;
+      color-scheme:dark;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:14px/1.55 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 24px max(14px,env(safe-area-inset-left));
+  }
+  h1{font-size:20px;margin:2px 0 2px}
+  .sub{color:var(--fg);opacity:.65;font-size:12.5px;margin-bottom:12px}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  button{
+    border:1px solid var(--line);background:var(--panel);color:var(--fg);
+    padding:7px 14px;border-radius:8px;font-size:13.5px;cursor:pointer;
+  }
+  button:hover{border-color:var(--accent)}
+  button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  button.primary.active{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+  .wrap{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .scene-card{
+    flex:3 1 680px;min-width:320px;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:10px;overflow:hidden;
+  }
+  #scene{position:relative;border-radius:10px;overflow:hidden}
+  #scene svg{display:block;width:100%;height:auto;touch-action:none;cursor:default;user-select:none}
+  #label-layer{position:absolute;inset:0;pointer-events:none}
+  .vlabel{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    line-height:1.2;will-change:transform}
+  .vlabel.halo{text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+  .vlabel .box{background:rgba(255,255,255,.85);border-radius:5px;padding:1px 6px}
+  .hint{font-size:12px;opacity:.7;margin:8px 4px 2px}
+  .panel{flex:1 1 330px;min-width:300px;display:flex;flex-direction:column;gap:10px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .card h3{margin:0 0 8px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .dot{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .kv{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:12.5px;margin:6px 0}
+  .kv b{font-variant-numeric:tabular-nums}
+  .bar{height:9px;border-radius:5px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden;margin-top:6px}
+  .bar > i{display:block;height:100%;border-radius:5px;background:var(--ok);transition:width .15s,background .15s}
+  .eta-val{font-weight:700;font-variant-numeric:tabular-nums}
+  .card.over{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 35%,transparent)}
+  .tag{font-size:11px;padding:1px 7px;border-radius:20px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+  .tag.red{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .slider-row{display:grid;grid-template-columns:74px 1fr 62px;gap:8px;align-items:center;font-size:12.5px;margin:6px 0}
+  .slider-row b{text-align:right;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{border:1px solid var(--line);padding:5px 7px;text-align:center;vertical-align:middle}
+  th{background:color-mix(in srgb,var(--accent) 9%,transparent)}
+  td.cell{text-align:left;line-height:1.45}
+  .table-scroll{overflow-x:auto}
+  .legend{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:4px}
+  .gradient{flex:1;height:12px;border-radius:6px;background:linear-gradient(90deg,#2e7d32,#f9a825,#c62828,#7b0f17)}
+  details{font-size:12.5px}
+  details p{margin:6px 0;opacity:.85}
+  code{background:color-mix(in srgb,var(--line) 55%,transparent);padding:1px 5px;border-radius:5px;font-size:11.5px}
+  .first-warn{color:var(--bad);font-weight:700}
+  .first-ok{color:var(--ok);font-weight:700}
+</style>
+
+</head><body><div class="toolbar">
+  <button id="btn-short" class="primary active">短缆工况(船岸间距 2.5 m)</button>
+  <button id="btn-long" class="primary">长缆工况(船岸间距 5.5 m)</button>
+  <button id="btn-reset">复位本工况</button>
+  <span class="tag" id="preset-tag">当前:短缆</span>
+</div>
+
+<div class="wrap">
+  <div class="scene-card">
+    <div id="scene"><svg version="1.1" width="1100" height="660" style="overflow: hidden;"><defs></defs><g id="two-0" transform="matrix(1 0 0 1 0 0)" opacity="1"><path transform="matrix(1 0 0 1 550 70)" id="two-1" d="M -550 -70 L 550 -70 L 550 70 L -550 70 Z " fill="#c9d2dc" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 550 178)" id="two-2" d="M -550 -27 L 550 -27 L 550 27 L -550 27 Z " fill="#aeb9c6" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 40 150)" id="two-3" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 130 150)" id="two-4" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 220 150)" id="two-5" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 310 150)" id="two-6" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 400 150)" id="two-7" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 490 150)" id="two-8" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 580 150)" id="two-9" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 670 150)" id="two-10" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 760 150)" id="two-11" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 850 150)" id="two-12" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 940 150)" id="two-13" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 1030 150)" id="two-14" d="M -23 -3 L 23 -3 L 23 3 L -23 3 Z " fill="#8fa0b0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 550 450.5)" id="two-15" d="M -550 -209.5 L 550 -209.5 L 550 209.5 L -550 209.5 Z " fill="#cfe8f5" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 540 235)" id="two-16" d="M -540 235.272351 L -500 237.509573 L -460 237.847599 L -420 236.030619 L -380 233.433686 L -340 232.022108 L -300 232.864139 L -260 235.322546 L -220 237.536857 L -180 237.831324 L -140 235.983102 L -100 233.390887 L -60 232.016417 L -20 232.899862 L 20 235.37265 L 60 237.563423 L 100 237.814248 L 140 235.935306 L 180 233.348543 L 220 232.011569 L 260 232.93618 L 300 235.422648 L 340 237.589265 L 380 237.796377 L 420 235.887246 L 460 233.306665 L 500 232.007565 L 540 232.97308 Z " fill="none" stroke="#9ccbe2" stroke-width="2" stroke-opacity="0.7" fill-opacity="0.7" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 540 317)" id="two-17" d="M -540 319.951591 L -500 319.255194 L -460 316.85211 L -420 314.560946 L -380 314.115609 L -340 315.853121 L -300 318.458568 L -260 319.960199 L -220 319.22161 L -180 316.801751 L -140 314.531922 L -100 314.129885 L -60 315.899894 L -20 318.50244 L 20 319.96797 L 60 319.187398 L 100 316.751447 L 140 314.503596 L 180 314.144973 L 220 315.946977 L 260 318.545888 L 300 319.974901 L 340 319.152568 L 380 316.701214 L 420 314.475975 L 460 314.160867 L 500 315.994358 L 540 318.588899 Z " fill="none" stroke="#9ccbe2" stroke-width="2" stroke-opacity="0.7" fill-opacity="0.7" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 540 399)" id="two-18" d="M -540 400.306742 L -500 397.69695 L -460 396.073279 L -420 396.664492 L -380 399.023171 L -340 401.364314 L -300 401.916191 L -260 400.261153 L -220 397.651699 L -180 396.062612 L -140 396.696482 L -100 399.073608 L -60 401.395028 L -20 401.903939 L 20 400.215206 L 60 397.606829 L 100 396.052776 L 140 396.729122 L 180 399.124024 L 220 401.425066 L 260 401.890866 L 300 400.168916 L 340 397.562353 L 380 396.043773 L 420 396.762405 L 460 399.174405 L 500 401.454418 L 540 401.876976 Z " fill="none" stroke="#9ccbe2" stroke-width="2" stroke-opacity="0.7" fill-opacity="0.7" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 540 481)" id="two-19" d="M -540 478.747512 L -500 478.047677 L -460 479.5821 L -420 482.189562 L -380 483.896786 L -340 483.41178 L -300 481.101587 L -260 478.714514 L -220 478.057051 L -180 479.626753 L -140 482.2357 L -100 483.909494 L -60 483.38144 L -20 481.05116 L 20 478.682162 L 60 478.067258 L 100 479.671794 L 140 482.28149 L 180 483.921379 L 220 483.350427 L 260 481.000718 L 300 478.650465 L 340 478.078293 L 380 479.71721 L 420 482.326917 L 460 483.932438 L 500 483.318749 L 540 480.950276 Z " fill="none" stroke="#9ccbe2" stroke-width="2" stroke-opacity="0.7" fill-opacity="0.7" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 540 563)" id="two-20" d="M -540 560.488181 L -500 562.723564 L -460 565.168147 L -420 565.97192 L -380 564.526602 L -340 561.925982 L -300 560.138157 L -260 560.516117 L -220 562.77383 L -180 565.202703 L -140 565.964614 L -100 564.482964 L -60 561.879036 L -20 560.123431 L 20 560.544755 L 60 562.82416 L 100 565.236636 L 140 565.956471 L 180 564.438907 L 220 561.832406 L 260 560.109517 L 300 560.574088 L 340 562.87454 L 380 565.269937 L 420 565.947491 L 460 564.394442 L 500 561.786107 L 540 560.096421 Z " fill="none" stroke="#9ccbe2" stroke-width="2" stroke-opacity="0.7" fill-opacity="0.7" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><g id="two-21" transform="matrix(1 0 0 1 552.736999 423.732086)" opacity="1"><path transform="matrix(1 0 0 1 0 0)" id="two-22" d="M 0 0 Z " fill="#e9f0f6" stroke="#33566e" stroke-width="2.5" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-23" d="M 0 0 Z " fill="#c0392b" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 -40 -40)" id="two-24" d="M -60 -15 L 60 -15 L 60 15 L -60 15 Z " fill="#f5f8fb" stroke="#33566e" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 -10 -66)" id="two-25" d="M -32 -11 L 32 -11 L 32 11 L -32 11 Z " fill="#f5f8fb" stroke="#33566e" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 -32 -66)" id="two-26" d="M -7 -5.5 L 7 -5.5 L 7 5.5 L -7 5.5 Z " fill="#7fb8d8" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 -8 -66)" id="two-27" d="M -7 -5.5 L 7 -5.5 L 7 5.5 L -7 5.5 Z " fill="#7fb8d8" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 16 -66)" id="two-28" d="M -7 -5.5 L 7 -5.5 L 7 5.5 L -7 5.5 Z " fill="#7fb8d8" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-29" d="M 70 -14 L 70 -105 " fill="#fff" stroke="#33566e" stroke-width="4" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-30" d="M 70 -92 L 150 -58 " fill="#fff" stroke="#33566e" stroke-width="3.5" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-31" d="M -120 -14 L -160 -70 " fill="#fff" stroke="#33566e" stroke-width="3.5" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 -218 -8)" id="two-32" d="M 6 0 C 6 3.313708 3.313708 6 0 6 C -3.313709 6 -6 3.313708 -6 0 C -6.000001 -3.313709 -3.313709 -6 -0.000001 -6 C 3.313708 -6.000001 6 -3.313709 6 0 Z " fill="#ffd34d" stroke="#8a6d1f" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 -16)" id="two-33" d="M 6 0 C 6 3.313708 3.313708 6 0 6 C -3.313709 6 -6 3.313708 -6 0 C -6.000001 -3.313709 -3.313709 -6 -0.000001 -6 C 3.313708 -6.000001 6 -3.313709 6 0 Z " fill="#ffd34d" stroke="#8a6d1f" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 218 -8)" id="two-34" d="M 6 0 C 6 3.313708 3.313708 6 0 6 C -3.313709 6 -6 3.313708 -6 0 C -6.000001 -3.313709 -3.313709 -6 -0.000001 -6 C 3.313708 -6.000001 6 -3.313709 6 0 Z " fill="#ffd34d" stroke="#8a6d1f" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 -180 30)" id="two-35" d="M 9 0 C 9 4.970562 4.970562 9 0 9 C -4.970563 9 -9 4.970562 -9 0 C -9.000001 -4.970563 -4.970563 -9 -0.000001 -9 C 4.970562 -9.000001 9 -4.970563 9 0 Z " fill="#222" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 180 30)" id="two-36" d="M 9 0 C 9 4.970562 4.970562 9 0 9 C -4.970563 9 -9 4.970562 -9 0 C -9.000001 -4.970563 -4.970563 -9 -0.000001 -9 C 4.970562 -9.000001 9 -4.970563 9 0 Z " fill="#222" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path></g><g id="two-37" transform="matrix(1 0 0 1 0 0)" opacity="1"><path transform="matrix(1 0 0 1 0 0)" id="two-38" d="M 360 205 L 359.9955 197.090909 " fill="#fff" stroke="hsl(67,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-39" d="M 359.9955 197.090909 L 359.98235 189.181818 " fill="#fff" stroke="hsl(71,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-40" d="M 359.98235 189.181818 L 359.961069 181.272727 " fill="#fff" stroke="hsl(74,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-41" d="M 359.961069 181.272727 L 359.93218 173.363636 " fill="#fff" stroke="hsl(77,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-42" d="M 359.93218 173.363636 L 359.896203 165.454545 " fill="#fff" stroke="hsl(80,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-43" d="M 359.896203 165.454545 L 359.85366 157.545454 " fill="#fff" stroke="hsl(83,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-44" d="M 359.85366 157.545454 L 359.805071 149.636363 " fill="#fff" stroke="hsl(86,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-45" d="M 359.805071 149.636363 L 359.750958 141.727272 " fill="#fff" stroke="hsl(89,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-46" d="M 359.750958 141.727272 L 359.691842 133.818181 " fill="#fff" stroke="hsl(92,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-47" d="M 359.691842 133.818181 L 359.628244 125.90909 " fill="#fff" stroke="hsl(95,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-48" d="M 359.628244 125.90909 L 359.560685 118 " fill="#fff" stroke="hsl(98,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-49" d="M 359.560685 118 L 359.489687 110.090909 " fill="#fff" stroke="hsl(101,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-50" d="M 359.489687 110.090909 L 359.41577 102.181818 " fill="#fff" stroke="hsl(104,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-51" d="M 359.41577 102.181818 L 359.339456 94.272727 " fill="#fff" stroke="hsl(107,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-52" d="M 359.339456 94.272727 L 359.261266 86.363636 " fill="#fff" stroke="hsl(110,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-53" d="M 359.261266 86.363636 L 359.181721 78.454545 " fill="#fff" stroke="hsl(114,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-54" d="M 359.181721 78.454545 L 359.101341 70.545454 " fill="#fff" stroke="hsl(117,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-55" d="M 359.101341 70.545454 L 359.020644 62.636363 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-56" d="M 359.020644 62.636363 L 358.939928 54.727272 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-57" d="M 358.939928 54.727272 L 358.859212 46.818181 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-58" d="M 358.859212 46.818181 L 358.778496 38.90909 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-59" d="M 358.778496 38.90909 L 358.69778 31 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 358.697784 31)" id="two-60" d="M 10 0 C 10 5.522847 5.522847 10 0 10 C -5.522848 10 -10 5.522847 -10 0 C -10.000001 -5.522848 -5.522848 -10 -0.000001 -10 C 5.522847 -10.000001 10 -5.522848 10 0 Z " fill="#46566b" stroke="#22303f" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 360 213)" id="two-61" d="M -22 -5 L 22 -5 L 22 5 L -22 5 Z " fill="#7a8aa0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 359.052917 65.800003)" id="two-62" d="M 9 0 C 9 4.970562 4.970562 9 0 9 C -4.970563 9 -9 4.970562 -9 0 C -9.000001 -4.970563 -4.970563 -9 -0.000001 -9 C 4.970562 -9.000001 9 -4.970563 9 0 Z " fill="#ffffff" stroke="#2f6fb0" stroke-width="3.5" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 359.052917 65.800003)" id="two-63" d="M 32 0 C 32 6.627416 17.673111 12 0 12 C -17.673112 12 -32 6.627416 -32 0 C -32 -6.627417 -17.673112 -12 -0.000001 -12 C 17.673111 -12.000001 32 -6.627417 32 0 Z " fill="none" stroke="#2f6fb0" stroke-width="1.5" stroke-opacity="0.8" fill-opacity="0.8" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4" stroke-dasharray="4 3" stroke-dashoffset="0"></path><path transform="matrix(1 0 0 1 0 0)" id="two-64" d="M 359.052931 65.8 L 343.052931 76.192304 " fill="#fff" stroke="#2f6fb0" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 343.052917 76.192306)" id="two-65" d="M 7 0 C 7 3.865993 3.865993 7 0 7 C -3.865994 7 -7 3.865993 -7 0 C -7.000001 -3.865994 -3.865994 -7 -0.000001 -7 C 3.865993 -7.000001 7 -3.865994 7 0 Z " fill="#2f6fb0" stroke="#fff" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path></g><g id="two-66" transform="matrix(1 0 0 1 0 0)" opacity="1"><path transform="matrix(1 0 0 1 0 0)" id="two-67" d="M 560 205 L 560.002458 197.090909 " fill="#fff" stroke="hsl(79,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-68" d="M 560.002458 197.090909 L 560.009605 189.181818 " fill="#fff" stroke="hsl(82,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-69" d="M 560.009605 189.181818 L 560.021097 181.272727 " fill="#fff" stroke="hsl(85,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-70" d="M 560.021097 181.272727 L 560.036591 173.363636 " fill="#fff" stroke="hsl(88,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-71" d="M 560.036591 173.363636 L 560.055744 165.454545 " fill="#fff" stroke="hsl(91,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-72" d="M 560.055744 165.454545 L 560.078213 157.545454 " fill="#fff" stroke="hsl(94,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-73" d="M 560.078213 157.545454 L 560.103656 149.636363 " fill="#fff" stroke="hsl(96,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-74" d="M 560.103656 149.636363 L 560.131728 141.727272 " fill="#fff" stroke="hsl(99,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-75" d="M 560.131728 141.727272 L 560.162087 133.818181 " fill="#fff" stroke="hsl(102,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-76" d="M 560.162087 133.818181 L 560.194391 125.90909 " fill="#fff" stroke="hsl(105,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-77" d="M 560.194391 125.90909 L 560.228295 118 " fill="#fff" stroke="hsl(108,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-78" d="M 560.228295 118 L 560.263457 110.090909 " fill="#fff" stroke="hsl(111,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-79" d="M 560.263457 110.090909 L 560.299533 102.181818 " fill="#fff" stroke="hsl(114,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-80" d="M 560.299533 102.181818 L 560.336182 94.272727 " fill="#fff" stroke="hsl(117,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-81" d="M 560.336182 94.272727 L 560.373061 86.363636 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-82" d="M 560.373061 86.363636 L 560.409957 78.454545 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-83" d="M 560.409957 78.454545 L 560.446853 70.545454 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-84" d="M 560.446853 70.545454 L 560.48375 62.636363 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-85" d="M 560.48375 62.636363 L 560.520646 54.727272 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-86" d="M 560.520646 54.727272 L 560.557542 46.818181 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-87" d="M 560.557542 46.818181 L 560.594438 38.90909 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-88" d="M 560.594438 38.90909 L 560.631334 31 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 560.631347 31)" id="two-89" d="M 10 0 C 10 5.522847 5.522847 10 0 10 C -5.522848 10 -10 5.522847 -10 0 C -10.000001 -5.522848 -5.522848 -10 -0.000001 -10 C 5.522847 -10.000001 10 -5.522848 10 0 Z " fill="#46566b" stroke="#22303f" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 560 213)" id="two-90" d="M -22 -5 L 22 -5 L 22 5 L -22 5 Z " fill="#7a8aa0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 560.360778 89)" id="two-91" d="M 9 0 C 9 4.970562 4.970562 9 0 9 C -4.970563 9 -9 4.970562 -9 0 C -9.000001 -4.970563 -4.970563 -9 -0.000001 -9 C 4.970562 -9.000001 9 -4.970563 9 0 Z " fill="#ffffff" stroke="#d98a16" stroke-width="3.5" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 560.360778 89)" id="two-92" d="M 32 0 C 32 6.627416 17.673111 12 0 12 C -17.673112 12 -32 6.627416 -32 0 C -32 -6.627417 -17.673112 -12 -0.000001 -12 C 17.673111 -12.000001 32 -6.627417 32 0 Z " fill="none" stroke="#d98a16" stroke-width="1.5" stroke-opacity="0.8" fill-opacity="0.8" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4" stroke-dasharray="4 3" stroke-dashoffset="0"></path><path transform="matrix(1 0 0 1 0 0)" id="two-93" d="M 560.360762 89 L 571.305407 100.276311 " fill="#fff" stroke="#d98a16" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 571.305419 100.276313)" id="two-94" d="M 7 0 C 7 3.865993 3.865993 7 0 7 C -3.865994 7 -7 3.865993 -7 0 C -7.000001 -3.865994 -3.865994 -7 -0.000001 -7 C 3.865993 -7.000001 7 -3.865994 7 0 Z " fill="#d98a16" stroke="#fff" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path></g><g id="two-95" transform="matrix(1 0 0 1 0 0)" opacity="1"><path transform="matrix(1 0 0 1 0 0)" id="two-96" d="M 760 205 L 760.003148 197.090909 " fill="#fff" stroke="hsl(83,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-97" d="M 760.003148 197.090909 L 760.012349 189.181818 " fill="#fff" stroke="hsl(85,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-98" d="M 760.012349 189.181818 L 760.027238 181.272727 " fill="#fff" stroke="hsl(88,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-99" d="M 760.027238 181.272727 L 760.047451 173.363636 " fill="#fff" stroke="hsl(90,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-100" d="M 760.047451 173.363636 L 760.072623 165.454545 " fill="#fff" stroke="hsl(92,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-101" d="M 760.072623 165.454545 L 760.10239 157.545454 " fill="#fff" stroke="hsl(94,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-102" d="M 760.10239 157.545454 L 760.136387 149.636363 " fill="#fff" stroke="hsl(96,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-103" d="M 760.136387 149.636363 L 760.174248 141.727272 " fill="#fff" stroke="hsl(98,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-104" d="M 760.174248 141.727272 L 760.215611 133.818181 " fill="#fff" stroke="hsl(100,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-105" d="M 760.215611 133.818181 L 760.260109 125.90909 " fill="#fff" stroke="hsl(103,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-106" d="M 760.260109 125.90909 L 760.307378 118 " fill="#fff" stroke="hsl(105,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-107" d="M 760.307378 118 L 760.357054 110.090909 " fill="#fff" stroke="hsl(107,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-108" d="M 760.357054 110.090909 L 760.408772 102.181818 " fill="#fff" stroke="hsl(109,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-109" d="M 760.408772 102.181818 L 760.462168 94.272727 " fill="#fff" stroke="hsl(111,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-110" d="M 760.462168 94.272727 L 760.516876 86.363636 " fill="#fff" stroke="hsl(113,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-111" d="M 760.516876 86.363636 L 760.572532 78.454545 " fill="#fff" stroke="hsl(115,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-112" d="M 760.572532 78.454545 L 760.628771 70.545454 " fill="#fff" stroke="hsl(118,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-113" d="M 760.628771 70.545454 L 760.685234 62.636363 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-114" d="M 760.685234 62.636363 L 760.741709 54.727272 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-115" d="M 760.741709 54.727272 L 760.798184 46.818181 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-116" d="M 760.798184 46.818181 L 760.85466 38.90909 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-117" d="M 760.85466 38.90909 L 760.911135 31 " fill="#fff" stroke="hsl(120,85%,45%)" stroke-width="17" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 760.911132 31)" id="two-118" d="M 10 0 C 10 5.522847 5.522847 10 0 10 C -5.522848 10 -10 5.522847 -10 0 C -10.000001 -5.522848 -5.522848 -10 -0.000001 -10 C 5.522847 -10.000001 10 -5.522848 10 0 Z " fill="#46566b" stroke="#22303f" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 760 213)" id="two-119" d="M -22 -5 L 22 -5 L 22 5 L -22 5 Z " fill="#7a8aa0" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 760.662658 65.800003)" id="two-120" d="M 9 0 C 9 4.970562 4.970562 9 0 9 C -4.970563 9 -9 4.970562 -9 0 C -9.000001 -4.970563 -4.970563 -9 -0.000001 -9 C 4.970562 -9.000001 9 -4.970563 9 0 Z " fill="#ffffff" stroke="#7d4fb0" stroke-width="3.5" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 760.662658 65.800003)" id="two-121" d="M 32 0 C 32 6.627416 17.673111 12 0 12 C -17.673112 12 -32 6.627416 -32 0 C -32 -6.627417 -17.673112 -12 -0.000001 -12 C 17.673111 -12.000001 32 -6.627417 32 0 Z " fill="none" stroke="#7d4fb0" stroke-width="1.5" stroke-opacity="0.8" fill-opacity="0.8" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4" stroke-dasharray="4 3" stroke-dashoffset="0"></path><path transform="matrix(1 0 0 1 0 0)" id="two-122" d="M 760.662643 65.8 L 776.662643 76.192304 " fill="#fff" stroke="#7d4fb0" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 776.662658 76.192306)" id="two-123" d="M 7 0 C 7 3.865993 3.865993 7 0 7 C -3.865994 7 -7 3.865993 -7 0 C -7.000001 -3.865994 -3.865994 -7 -0.000001 -7 C 3.865993 -7.000001 7 -3.865994 7 0 Z " fill="#7d4fb0" stroke="#fff" stroke-width="2" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path></g><path transform="matrix(1 0 0 1 0 0)" id="two-124" d="M 334.737001 415.838673 L 359.052931 65.8 " fill="#fff" stroke="#2f6fb0" stroke-width="3" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 343.97705 282.823974)" id="two-125" d="M -43 -10 L 43 -10 L 43 10 L -43 10 Z " fill="rgba(255,255,255,.82)" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-126" d="M 552.737001 409.133038 L 560.360762 89 " fill="#fff" stroke="#d98a16" stroke-width="3" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 555.634033 287.482482)" id="two-127" d="M -43 -10 L 43 -10 L 43 10 L -43 10 Z " fill="rgba(255,255,255,.82)" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 0 0)" id="two-128" d="M 770.737001 417.139374 L 760.662643 65.8 " fill="#fff" stroke="#7d4fb0" stroke-width="3" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="round" stroke-linejoin="miter" stroke-miterlimit="4"></path><path transform="matrix(1 0 0 1 766.908752 283.630401)" id="two-129" d="M -43 -10 L 43 -10 L 43 10 L -43 10 Z " fill="rgba(255,255,255,.82)" stroke="none" stroke-width="1" stroke-opacity="1" fill-opacity="1" visibility="visible" stroke-linecap="butt" stroke-linejoin="miter" stroke-miterlimit="4"></path></g></svg><div id="label-layer"><div class="vlabel halo" style="font-size: 14px; font-weight: 700; color: rgb(90, 107, 128); transform: translate(0px, -50%); left: 3.63636%; top: 15%;">码头面(固定端)</div><div class="vlabel halo" style="font-size: 13px; font-weight: 400; color: rgb(90, 122, 144); left: 82.7273%; top: 97.8788%;">立面示意 · 变形放大 ×12</div><div class="vlabel halo" style="font-size: 13px; font-weight: 700; color: rgb(51, 86, 110); left: 0%; top: 0%;">艉</div><div class="vlabel halo" style="font-size: 13px; font-weight: 700; color: rgb(51, 86, 110); left: 0%; top: 0%;">艏</div><div class="vlabel halo" style="font-size: 13px; font-weight: 700; color: rgb(51, 86, 110); left: 0%; top: 0%;">渔船</div><div class="vlabel halo" style="font-size: 12px; font-weight: 700; color: rgb(22, 35, 58); left: 0%; top: 0%;">δx=1.87 mm</div><div class="vlabel halo" style="font-size: 12px; font-weight: 700; color: rgb(22, 35, 58); left: 0%; top: 0%;">η=0.451</div><div class="vlabel halo" style="font-size: 11.5px; font-weight: 700; color: rgb(47, 111, 176); left: 0%; top: 0%;">α=-30°</div><div class="vlabel halo" style="font-size: 12px; font-weight: 700; color: rgb(22, 35, 58); left: 0%; top: 0%;">δx=0.91 mm</div><div class="vlabel halo" style="font-size: 12px; font-weight: 700; color: rgb(22, 35, 58); left: 0%; top: 0%;">η=0.352</div><div class="vlabel halo" style="font-size: 11.5px; font-weight: 700; color: rgb(217, 138, 22); left: 0%; top: 0%;">α=20°</div><div class="vlabel halo" style="font-size: 12px; font-weight: 700; color: rgb(22, 35, 58); left: 0%; top: 0%;">δx=1.31 mm</div><div class="vlabel halo" style="font-size: 12px; font-weight: 700; color: rgb(22, 35, 58); left: 0%; top: 0%;">η=0.315</div><div class="vlabel halo" style="font-size: 11.5px; font-weight: 700; color: rgb(125, 79, 176); left: 0%; top: 0%;">α=30°</div><div class="vlabel" style="font-size: 12.5px; font-weight: 700; color: rgb(47, 111, 176); left: 0%; top: 0%;"><span class="box" style="color: rgb(47, 111, 176);">T=9.75 kN</span></div><div class="vlabel" style="font-size: 12.5px; font-weight: 700; color: rgb(217, 138, 22); left: 0%; top: 0%;"><span class="box" style="color: rgb(217, 138, 22);">T=9.02 kN</span></div><div class="vlabel" style="font-size: 12.5px; font-weight: 700; color: rgb(125, 79, 176); left: 0%; top: 0%;"><span class="box" style="color: rgb(125, 79, 176);">T=6.82 kN</span></div></div></div>
+    <div class="hint">操作:拖动桩上<b>白色圆点</b>改变系点高度 h;拖动系点旁<b>角度旋钮</b>改变缆绳水平角 α(俯视图椭圆内的引线)。船体位移与桩身变形已放大 12× 显示。</div>  </div>
+
+  <div class="panel">
+    <div class="card">
+      <h3>环境载荷(船体合力)</h3>
+      <div class="slider-row"><span>风载 Fw</span><input id="sl-wind" type="range" min="0" max="40" step="1" value="14"><b id="v-wind">14.0 kN</b></div>
+      <div class="slider-row"><span>流载 Fc</span><input id="sl-cur" type="range" min="0" max="25" step="0.5" value="9"><b id="v-cur">9.0 kN</b></div>
+      <div class="kv">
+        <span>横向合力 Fy</span><b id="v-fy">22.8 kN</b>
+        <span>纵向分力 Fx</span><b id="v-fx">1.6 kN</b>
+        <span>合力 R</span><b id="v-r">22.9 kN</b>
+      </div>
+    </div>
+    <div id="cards"><div class="card" id="card-0"><h3><span class="dot" style="background:#2f6fb0"></span>A 桩(艉缆)<span class="tag" id="tag-0">λ=2.2</span></h3><div class="kv"><span>系点高度 h</span><b id="c-h-0">2.40 m</b><span>水平角 α</span><b id="c-a-0">-30°</b><span>缆绳张力 T</span><b id="c-t-0">9.75 kN</b><span>绳长 L / 刚度 k</span><b id="c-l-0">3.21 m / 281 kN·m⁻¹</b><span>强轴弯矩 Mx</span><b id="c-mx-0">10.52 kN·m</b><span>弱轴弯矩 My</span><b id="c-my-0">18.23 kN·m</b><span>桩顶 δx / δy</span><b id="c-d-0">1.87 / 3.24 mm</b></div><div>相互作用比 <span class="eta-val" id="c-e-0">0.451</span></div><div class="bar"><i id="c-bar-0" style="width: 45.0805%; background: var(--ok);"></i></div></div><div class="card" id="card-1"><h3><span class="dot" style="background:#d98a16"></span>B 桩(横缆)<span class="tag" id="tag-1">λ=2.8</span></h3><div class="kv"><span>系点高度 h</span><b id="c-h-1">2.00 m</b><span>水平角 α</span><b id="c-a-1">20°</b><span>缆绳张力 T</span><b id="c-t-1">9.02 kN</b><span>绳长 L / 刚度 k</span><b id="c-l-1">2.84 m / 317 kN·m⁻¹</b><span>强轴弯矩 Mx</span><b id="c-mx-1">5.77 kN·m</b><span>弱轴弯矩 My</span><b id="c-my-1">15.86 kN·m</b><span>桩顶 δx / δy</span><b id="c-d-1">0.91 / 2.49 mm</b></div><div>相互作用比 <span class="eta-val" id="c-e-1">0.352</span></div><div class="bar"><i id="c-bar-1" style="width: 35.1961%; background: var(--ok);"></i></div></div><div class="card" id="card-2"><h3><span class="dot" style="background:#7d4fb0"></span>C 桩(艏缆)<span class="tag" id="tag-2">λ=3.2</span></h3><div class="kv"><span>系点高度 h</span><b id="c-h-2">2.40 m</b><span>水平角 α</span><b id="c-a-2">30°</b><span>缆绳张力 T</span><b id="c-t-2">6.82 kN</b><span>绳长 L / 刚度 k</span><b id="c-l-2">3.21 m / 281 kN·m⁻¹</b><span>强轴弯矩 Mx</span><b id="c-mx-2">7.36 kN·m</b><span>弱轴弯矩 My</span><b id="c-my-2">12.75 kN·m</b><span>桩顶 δx / δy</span><b id="c-d-2">1.31 / 2.27 mm</b></div><div>相互作用比 <span class="eta-val" id="c-e-2">0.315</span></div><div class="bar"><i id="c-bar-2" style="width: 31.5419%; background: var(--ok);"></i></div></div></div>
+    <div class="card">
+      <h3>短缆 / 长缆对照读数</h3>
+      <div class="table-scroll"><table id="cmp-table"><tbody><tr><th>桩位</th><th>短缆 g=2.5m</th><th>长缆 g=5.5m</th></tr><tr><td style="white-space:nowrap"><span class="dot" style="background:#2f6fb0"></span> A 桩</td><td class="cell">T 9.75 kN<br>η 0.451 · δx 1.87 mm<br>λ 2.2</td><td class="cell">T 9.78 kN<br>η 0.491 · δx 2.04 mm<br>λ 2.0</td></tr><tr><td style="white-space:nowrap"><span class="dot" style="background:#d98a16"></span> B 桩</td><td class="cell">T 9.02 kN<br>η 0.352 · δx 0.91 mm<br>λ 2.8</td><td class="cell">T 8.87 kN<br>η 0.365 · δx 0.94 mm<br>λ 2.7</td></tr><tr><td style="white-space:nowrap"><span class="dot" style="background:#7d4fb0"></span> C 桩</td><td class="cell">T 6.82 kN<br>η 0.315 · δx 1.31 mm<br>λ 3.2</td><td class="cell">T 6.94 kN<br>η 0.349 · δx 1.45 mm<br>λ 2.9</td></tr><tr><td>最先达到 [M]</td><td class="first-warn">A 桩(λ=2.2)</td><td class="first-warn">A 桩(λ=2.0)</td></tr></tbody></table></div>
+      <p style="font-size:12px;margin:8px 0 0;opacity:.8">λ = 1/η 为按当前载荷比例继续增载时达到许用弯矩的倍数,λ 最小者最先超限。两列均按当前滑块与各工况系点设置实时求解。</p>
+    </div>
+    <div class="card">
+      <h3>桩身弯矩比色标</h3>
+      <div class="legend"><span>0</span><div class="gradient"></div><span>≥[M]</span></div>
+      <details style="margin-top:8px">
+        <summary>模型与假设</summary>
+        <p>① 缆绳视为弹性杆,刚度 <code>k=EA/L</code>。平面内角 α 决定绳向:水平投影 <code>ℓh=g/cosα</code>,绳长 <code>L=√(ℓh²+Δh²)</code>;船体仅做小幅刚体平移,整体平衡 <code>K·u=F</code>,其中 <code>K=Σk·d·dᵀ</code>;张力 <code>T=k·ΔL</code>,松弛时自动退出工作。</p>
+        <p>② 系缆桩为底部固定的悬臂梁(钢管桩 D=273 mm,t=10 mm,E=206 GPa,H=3 m),系点高度 h 处受水平集中力:<code>M(z)=F(h-z)</code>;系点以上 <code>δ(z)=Fh²(3z-h)/(6EI)</code>。</p>
+        <p>③ 水平角 α 将水平张力分解为强轴(沿码头方向)与弱轴(出海方向)分量,圆管带靠船件按异强度截面处理,采用线性相互作用 <code>η=Mx/[Mx]+My/[My]</code>,η≥1 即达到许用弯矩。</p>
+        <p>④ 短/长缆工况仅改变船岸间距 g,从而改变各绳真实长度 L 与刚度分配;示意图为立面展开,变形经放大仅作教学演示。</p>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/two.js@0.8.12/build/two.min.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ============ 工程常量( kN · m 制 ) ============ */
+const W=1100, HH=660;
+const SCALE=58;            // 像素/米
+const VIS=12;              // 变形视觉放大倍数
+const POST_H=3.0;          // 桩高 m
+const EI=14850;            // 钢管桩抗弯刚度 kN·m²
+const MAL_X=84;            // 强轴许用弯矩 kN·m
+const MAL_Y=56;            // 弱轴许用弯矩
+const ROPE_EA=900;         // 缆绳轴向刚度 kN
+const BASE_Y=205;          // 桩底(码头面)屏幕 y
+const N_SEG=22;            // 桩身分段数
+const BOL_COLORS=["#2f6fb0","#d98a16","#7d4fb0"];
+const BOL_NAMES=["A 桩(艉缆)","B 桩(横缆)","C 桩(艏缆)"];
+
+/* ============ 两个工况的完整状态 ============ */
+function defaultBollards(xs){
+  return xs.map((bx,i)=>({
+    bx, h:[2.4,2.0,2.4][i], alpha:[-30,20,30][i]
+  }));
+}
+const states={
+  short:{ g:2.5, boatY:400, bollards:defaultBollards([360,560,760]) },
+  long: { g:5.5, boatY:470, bollards:defaultBollards([260,560,860]) }
+};
+let active=(location.hash==="#long")?"long":"short";
+const env={wind:14, current:9};
+
+/* 船体局部坐标下的三个导缆孔:艉、舯、艏 —— 与 A/B/C 桩一一对应 */
+const BOAT_CX=560;
+const FAIR_LOCAL=[[-218,-8],[0,-16],[218,-8]];
+function fairleads(st){
+  return FAIR_LOCAL.map(p=>({x:BOAT_CX+p[0], y:st.boatY+p[1]}));
+}
+function tieNominal(b){ return {x:b.bx, y:BASE_Y-b.h*SCALE}; }
+
+/* ============ Two 初始化 ============ */
+const sceneEl=document.getElementById("scene");
+const two=new Two({type:Two.Types.svg,width:W,height:HH}).appendTo(sceneEl);
+const svg=two.renderer.domElement;
+
+/* ---- HTML 覆盖标签层(规避 Two 的 SVG DOM 重建与中文渲染问题) ---- */
+const labelLayer=document.createElement("div");
+labelLayer.id="label-layer";
+sceneEl.appendChild(labelLayer);
+const svgLabels=[];
+function makeSvgText(opt){
+  const el=document.createElement("div");
+  el.className="vlabel"+(opt.halo===false?"":" halo");
+  el.style.fontSize=(opt.size||13)+"px";
+  el.style.fontWeight=opt.bold?"700":"400";
+  el.style.color=opt.fill||"#16233a";
+  if(opt.anchor==="start")el.style.transform="translate(0,-50%)";
+  let box=null;
+  if(opt.halo===false){box=document.createElement("span");box.className="box";box.style.color=opt.fill||"#16233a";el.appendChild(box);}
+  labelLayer.appendChild(el);
+  const entry={el,
+    get x(){return el._x;},set x(v){el._x=v;layout();},
+    get y(){return el._y;},set y(v){el._y=v;layout();},
+    set text(v){ if(box)box.textContent=v; else el.textContent=v; },
+    set color(v){el.style.color=v; if(box)box.style.color=v;}};
+  entry._x=opt.x||0; entry._y=opt.y||0;
+  entry.text=opt.text||"";
+  svgLabels.push(entry);
+  return entry;
+}
+// SVG 逻辑坐标 → 覆盖层百分比位置(随容器宽度自适应)
+function layout(){
+  for(const e of svgLabels){
+    e.el.style.left=(e._x/W*100)+"%";
+    e.el.style.top=(e._y/HH*100)+"%";
+  }
+}
+
+/* ---- 静态背景:码头、水面 ---- */
+const quay=two.makeRectangle(W/2,70,W,140);
+quay.fill="#c9d2dc";quay.noStroke();
+const quayFace=two.makeRectangle(W/2,178,W,54);
+quayFace.fill="#aeb9c6";quayFace.noStroke();
+makeSvgText({x:40,y:99,text:"码头面(固定端)",size:14,fill:"#5a6b80",bold:true,anchor:"start"});
+for(let x=40;x<W;x+=90){
+  const hx=two.makeRectangle(x,150,46,6);hx.fill="#8fa0b0";hx.noStroke();
+}
+const water=two.makeRectangle(W/2,(BASE_Y+HH)/2+18,W,HH-BASE_Y-36);
+water.fill="#cfe8f5";water.noStroke();
+const waves=[];
+for(let j=0;j<5;j++){
+  const pts=[];
+  for(let x=0;x<=W;x+=40) pts.push(new Two.Vector(x, BASE_Y+30+j*82));
+  const line=two.makePath(pts,false);
+  line.stroke="#9ccbe2";line.linewidth=2;line.noFill();line.opacity=.7;
+  waves.push({line,phase:j*1.3});
+}
+makeSvgText({x:W-190,y:HH-14,text:"立面示意 · 变形放大 ×12",size:13,fill:"#5a7a90"});
+
+/* ---- 渔船(侧视) ---- */
+const boat=two.makeGroup();
+const hullPts=[[-235,10],[-218,-14],[200,-14],[238,6],[205,34],[-205,34]];
+const hull=two.makePolygon(hullPts.map(p=>new Two.Vector(p[0],p[1])),true);
+hull.fill="#e9f0f6";hull.stroke="#33566e";hull.linewidth=2.5;boat.add(hull);
+const stripe=two.makePolygon([[-205,18],[205,18],[196,27],[-198,27]].map(p=>new Two.Vector(p[0],p[1])),true);
+stripe.fill="#c0392b";stripe.noStroke();boat.add(stripe);
+const cabin=two.makeRectangle(-40,-40,120,30);cabin.fill="#f5f8fb";cabin.stroke="#33566e";cabin.linewidth=2;boat.add(cabin);
+const house=two.makeRectangle(-10,-66,64,22);house.fill="#f5f8fb";house.stroke="#33566e";house.linewidth=2;boat.add(house);
+for(let i=0;i<3;i++){const w=two.makeRectangle(-32+i*24,-66,14,11);w.fill="#7fb8d8";w.noStroke();boat.add(w);}
+const mast=two.makeLine(70,-14,70,-105);mast.stroke="#33566e";mast.linewidth=4;boat.add(mast);
+const boom=two.makeLine(70,-92,150,-58);boom.stroke="#33566e";boom.linewidth=3.5;boat.add(boom);
+const derrick=two.makeLine(-120,-14,-160,-70);derrick.stroke="#33566e";derrick.linewidth=3.5;boat.add(derrick);
+// 导缆孔与护舷
+const fairDots=FAIR_LOCAL.map(p=>{
+  const c=two.makeCircle(p[0],p[1],6);c.fill="#ffd34d";c.stroke="#8a6d1f";c.linewidth=2;boat.add(c);return c;
+});
+[-180,180].forEach(x=>{const f=two.makeCircle(x,30,9);f.fill="#222";f.noStroke();boat.add(f);});
+const lblStern=makeSvgText({x:0,y:0,text:"艉",size:13,fill:"#33566e",bold:true});
+const lblBow=makeSvgText({x:0,y:0,text:"艏",size:13,fill:"#33566e",bold:true});
+const lblName=makeSvgText({x:0,y:0,text:"渔船",size:13,fill:"#33566e",bold:true});
+
+/* ---- 动态对象:桩、缆绳、手柄、标签 ---- */
+const posts=states.short.bollards.map((b,i)=>{
+  const g=two.makeGroup();
+  const segs=[];
+  for(let s=0;s<N_SEG;s++){
+    const ln=two.makeLine(0,0,0,1);ln.linewidth=17;ln.cap="round";g.add(ln);segs.push(ln);
+  }
+  const cap=two.makeCircle(0,0,10);cap.fill="#46566b";cap.stroke="#22303f";cap.linewidth=2;g.add(cap);
+  const plate=two.makeRectangle(0,8,44,10);plate.fill="#7a8aa0";plate.noStroke();g.add(plate);
+  const dLabel=makeSvgText({x:0,y:0,text:"",size:12,fill:"#16233a",bold:true});
+  const etaBadge=makeSvgText({x:0,y:0,text:"",size:12,fill:"#16233a",bold:true});
+  // 高度手柄
+  const hKnob=two.makeCircle(0,0,9);hKnob.fill="#ffffff";hKnob.stroke=BOL_COLORS[i];hKnob.linewidth=3.5;g.add(hKnob);
+  // 水平角俯视指示(椭圆 + 引线 + 旋钮)
+  const ell=two.makeEllipse(0,0,32,12);ell.noFill();ell.stroke=BOL_COLORS[i];ell.linewidth=1.5;ell.dashes=[4,3];ell.opacity=.8;g.add(ell);
+  const radial=two.makeLine(0,0,0,0);radial.stroke=BOL_COLORS[i];radial.linewidth=2;g.add(radial);
+  const aKnob=two.makeCircle(0,0,7);aKnob.fill=BOL_COLORS[i];aKnob.stroke="#fff";aKnob.linewidth=2;g.add(aKnob);
+  const aLabel=makeSvgText({x:0,y:0,text:"",size:11.5,fill:BOL_COLORS[i],bold:true});
+  return {g,segs,cap,plate,dLabel,etaBadge,hKnob,ell,radial,aKnob,aLabel};
+});
+
+const ropes=BOL_NAMES.map((_,i)=>{
+  const ln=two.makeLine(0,0,0,0);ln.stroke=BOL_COLORS[i];ln.linewidth=3;ln.cap="round";
+  const bg=two.makeRectangle(0,0,86,20);bg.fill="rgba(255,255,255,.82)";bg.noStroke();
+  const txt=makeSvgText({x:0,y:0,text:"",size:12.5,fill:BOL_COLORS[i],bold:true,halo:false});
+  return {ln,bg,txt};
+});
+
+/* ============ 物理求解(平面工程坐标系:x 沿码头,y 出海) ============ */
+const Z_FAIR=1.0;   // 导缆孔相对系点基准的高程差参数,m
+function envForce(){
+  return {x:0.18*env.current, y:env.wind+0.98*env.current};
+}
+function solve(st){
+  const activeRope=[true,true,true];
+  const T=[0,0,0]; let u={x:0,y:0};
+  // 每根绳:α 为绳的平面角,水平投影 ℓh=g/cosα,绳长含垂直落差
+  const geo=st.bollards.map(b=>{
+    const al=b.alpha*Math.PI/180;
+    const lh=st.g/Math.cos(al);
+    const dv=Math.max(b.h-Z_FAIR,0.1);
+    const L=Math.hypot(lh,dv);
+    return {al,lh,dv,L,k:ROPE_EA/L,dx:Math.sin(al),dy:Math.cos(al)};
+  });
+  for(let it=0;it<4;it++){
+    const K=[[0,0],[0,0]];
+    geo.forEach((q,i)=>{
+      if(!activeRope[i])return;
+      K[0][0]+=q.k*q.dx*q.dx; K[0][1]+=q.k*q.dx*q.dy; K[1][1]+=q.k*q.dy*q.dy;
+    });
+    K[1][0]=K[0][1];
+    const F=envForce(), det=K[0][0]*K[1][1]-K[0][1]*K[1][0];
+    if(Math.abs(det)<1e-12) break;
+    u={x:(F.x*K[1][1]-K[0][1]*F.y)/det, y:(-K[0][1]*F.x+K[0][0]*F.y)/det};
+    let slack=false;
+    geo.forEach((q,i)=>{
+      if(!activeRope[i]){T[i]=0;return;}
+      const ext=q.dx*u.x+q.dy*u.y;   // 船向海侧位移 → 绳伸长
+      const ti=q.k*ext;
+      if(ti<0){activeRope[i]=false;slack=true;T[i]=0;} else T[i]=ti;
+    });
+    if(!slack) break;
+  }
+  const list=st.bollards.map((b,i)=>{
+    const q=geo[i];
+    const Th=T[i]*q.lh/q.L;              // 张力的水平分量
+    const Fs=Th*Math.sin(q.al);          // 强轴水平力(沿码头,带符号)
+    const Fw=Th*Math.cos(q.al);          // 弱轴水平力(出海方向)
+    const Mx=Math.abs(Fs)*b.h, My=Fw*b.h;
+    const eta=Mx/MAL_X+My/MAL_Y;
+    const dTop=defTop(Fs,b.h), dTopW=defTop(Fw,b.h);
+    return {T:T[i],Th,Fs,Fw,Mx,My,eta,dTop,dTopW,L:q.L,slack:T[i]<=0};
+  });
+  return {T,u,list};
+}
+function defTop(F,h){
+  // 桩顶(z=H)挠度,m
+  return F*h*h*(3*POST_H-h)/(6*EI);
+}
+function defAt(F,z,h){
+  if(z<=h) return F*z*z*(3*h-z)/(6*EI);
+  return F*h*h*(3*z-h)/(6*EI);
+}
+function momAt(F,z,h){ return z<h?Math.abs(F)*(h-z):0; }
+
+function momentColor(r){
+  const x=Math.min(r,1);
+  const hue=120*(1-x);
+  const sat=r>1?0:85;
+  return r>1 ? "#7b0f17" : "hsl("+hue.toFixed(0)+","+sat+"%,45%)";
+}
+
+/* ============ 渲染 ============ */
+let sol=solve(states[active]);
+let drag=null; // {type:'h'|'a', i}
+const hitTargets=[];
+
+function render(){
+  const st=states[active];
+  sol=solve(st);
+  const F=envForce();
+  // 船体位移视觉
+  const boatDX=sol.u.x*SCALE*VIS, boatDY=sol.u.y*SCALE*VIS;
+  boat.position.set(BOAT_CX+boatDX, st.boatY+boatDY);
+  [ [lblStern,-228,-24],[lblBow,216,-24],[lblName,0,12] ].forEach(t=>{
+    t[0].x=BOAT_CX+boatDX+t[1]; t[0].y=st.boatY+boatDY+t[2];
+  });
+  const fls=fairleads(st).map((p,i)=>({
+    x:p.x+boatDX, y:p.y+boatDY + Math.sin(two.frameCount/30+i)*1.6
+  }));
+
+  hitTargets.length=0;
+
+  st.bollards.forEach((b,i)=>{
+    const r=sol.list[i], P=posts[i];
+    // 变形后系点
+    const tieX=b.bx+defAt(r.Fs,b.h,b.h)*SCALE*VIS;
+    const tieY=BASE_Y-b.h*SCALE;
+
+    // 缆绳(标签偏向船侧,避开桩身读数)
+    const fl=fls[i];
+    ropes[i].ln.vertices[0].set(fl.x,fl.y);
+    ropes[i].ln.vertices[1].set(tieX,tieY);
+    const mx=fl.x*0.62+tieX*0.38, my=fl.y*0.62+tieY*0.38;
+    ropes[i].bg.position.set(mx,my);
+    ropes[i].txt.x=mx; ropes[i].txt.y=my+4;
+    ropes[i].txt.text=(r.slack?"松弛":("T="+r.T.toFixed(2)+" kN"));
+    ropes[i].ln.opacity=r.slack ? 0.35 : 1;
+
+    // 桩身分段
+    for(let s=0;s<N_SEG;s++){
+      const z0=POST_H*s/N_SEG, z1=POST_H*(s+1)/N_SEG, zm=(z0+z1)/2;
+      const x0=b.bx+defAt(r.Fs,z0,b.h)*SCALE*VIS;
+      const x1=b.bx+defAt(r.Fs,z1,b.h)*SCALE*VIS;
+      const y0=BASE_Y-z0*SCALE, y1=BASE_Y-z1*SCALE;
+      P.segs[s].vertices[0].set(x0,y0);
+      P.segs[s].vertices[1].set(x1,y1);
+      const etaZ=momAt(r.Fs,zm,b.h)/MAL_X+momAt(r.Fw,zm,b.h)/MAL_Y;
+      P.segs[s].stroke=momentColor(etaZ);
+    }
+    const topX=b.bx+defAt(r.Fs,POST_H,b.h)*SCALE*VIS;
+    P.cap.position.set(topX,BASE_Y-POST_H*SCALE);
+    P.plate.position.set(b.bx,BASE_Y+8);
+    P.dLabel.x=topX; P.dLabel.y=BASE_Y-POST_H*SCALE-16;
+    P.dLabel.text="δx="+ Math.abs(r.dTop*1000).toFixed(2)+" mm";
+    P.etaBadge.x=b.bx; P.etaBadge.y=BASE_Y+52;
+    P.etaBadge.text="η="+r.eta.toFixed(3);
+    P.etaBadge.color=r.eta>=1?"#c62828":"#16233a";
+
+    // 系点高度手柄(随桩弯曲)
+    P.hKnob.position.set(tieX,tieY);
+    // 水平角俯视椭圆指示
+    P.ell.position.set(tieX,tieY);
+    const al=b.alpha*Math.PI/180;
+    const kx=tieX+Math.sin(al)*32, ky=tieY+Math.cos(al)*12;
+    P.radial.vertices[0].set(tieX,tieY);
+    P.radial.vertices[1].set(kx,ky);
+    P.aKnob.position.set(kx,ky);
+    P.aLabel.x=kx; P.aLabel.y=ky-12;
+    P.aLabel.text="α="+b.alpha.toFixed(0)+"°";
+
+    hitTargets.push({x:tieX,y:tieY,r:13,type:"h",i});
+    hitTargets.push({x:kx,y:ky,r:11,type:"a",i});
+  });
+
+  updateCards(st);
+  renderTable();
+}/* ============ 右侧读数卡 ============ */
+const cardsEl=document.getElementById("cards");
+BOL_NAMES.forEach((nm,i)=>{
+  const el=document.createElement("div");
+  el.className="card"; el.id="card-"+i;
+  el.innerHTML='<h3><span class="dot" style="background:'+BOL_COLORS[i]+'"></span>'+nm+
+    '<span class="tag" id="tag-'+i+'"></span></h3>'+
+    '<div class="kv">'+
+    '<span>系点高度 h</span><b id="c-h-'+i+'"></b>'+
+    '<span>水平角 α</span><b id="c-a-'+i+'"></b>'+
+    '<span>缆绳张力 T</span><b id="c-t-'+i+'"></b>'+
+    '<span>绳长 L / 刚度 k</span><b id="c-l-'+i+'"></b>'+
+    '<span>强轴弯矩 Mx</span><b id="c-mx-'+i+'"></b>'+
+    '<span>弱轴弯矩 My</span><b id="c-my-'+i+'"></b>'+
+    '<span>桩顶 δx / δy</span><b id="c-d-'+i+'"></b>'+
+    '</div><div>相互作用比 <span class="eta-val" id="c-e-'+i+'"></span></div>'+
+    '<div class="bar"><i id="c-bar-'+i+'"></i></div>';
+  cardsEl.appendChild(el);
+});
+
+function updateCards(st){
+  sol.list.forEach((r,i)=>{
+    const b=st.bollards[i];
+    document.getElementById("c-h-"+i).textContent=b.h.toFixed(2)+" m";
+    document.getElementById("c-a-"+i).textContent=b.alpha.toFixed(0)+"°";
+    document.getElementById("c-t-"+i).textContent=r.slack?"松弛(0)":r.T.toFixed(2)+" kN";
+    const k=ROPE_EA/r.L;
+    document.getElementById("c-l-"+i).textContent=r.L.toFixed(2)+" m / "+k.toFixed(0)+" kN·m⁻¹";
+    document.getElementById("c-mx-"+i).textContent=r.Mx.toFixed(2)+" kN·m";
+    document.getElementById("c-my-"+i).textContent=r.My.toFixed(2)+" kN·m";
+    document.getElementById("c-d-"+i).textContent=Math.abs(r.dTop*1000).toFixed(2)+" / "+Math.abs(r.dTopW*1000).toFixed(2)+" mm";
+    document.getElementById("c-e-"+i).textContent=r.eta.toFixed(3);
+    const bar=document.getElementById("c-bar-"+i);
+    bar.style.width=Math.min(r.eta*100,100)+"%";
+    bar.style.background=r.eta>=1?"var(--bad)":(r.eta>=0.7?"var(--warn)":"var(--ok)");
+    document.getElementById("card-"+i).classList.toggle("over",r.eta>=1);
+    const tag=document.getElementById("tag-"+i);
+    if(r.eta>=1){tag.textContent="达到许用弯矩";tag.className="tag red";}
+    else if(r.eta>1e-6){tag.textContent="λ="+(1/r.eta).toFixed(1);tag.className="tag";}
+    else{tag.textContent="松弛";tag.className="tag";}
+  });
+  const F=envForce();
+  document.getElementById("v-fy").textContent=F.y.toFixed(1)+" kN";
+  document.getElementById("v-fx").textContent=F.x.toFixed(1)+" kN";
+  document.getElementById("v-r").textContent=Math.hypot(F.x,F.y).toFixed(1)+" kN";
+}
+
+/* ============ 对照快照表:实时求解两个工况 ============ */
+function buildSnapshot(s){
+  const eta=s.list.map(r=>r.eta);
+  let first=-1,maxV=0;
+  eta.forEach((e,i)=>{ if(e>maxV){maxV=e;first=i;}});
+  return {
+    T:s.list.map(r=>r.T), eta,
+    dx:s.list.map(r=>Math.abs(r.dTop)*1000),
+    lambda:eta.map(e=>e>0?1/e:null), first
+  };
+}
+function renderTable(){
+  const snap={short:buildSnapshot(solve(states.short)), long:buildSnapshot(solve(states.long))};
+  const t=document.getElementById("cmp-table");
+  let html='<tr><th>桩位</th><th>短缆 g=2.5m</th><th>长缆 g=5.5m</th></tr>';
+  for(let i=0;i<3;i++){
+    html+='<tr><td style="white-space:nowrap"><span class="dot" style="background:'+BOL_COLORS[i]+'"></span> '+["A","B","C"][i]+' 桩</td>';
+    ["short","long"].forEach(k=>{
+      const s=snap[k];
+      html+='<td class="cell">'+
+        "T "+s.T[i].toFixed(2)+" kN<br>η "+s.eta[i].toFixed(3)+
+        " · δx "+s.dx[i].toFixed(2)+" mm<br>λ "+(s.lambda[i]===null?"—":s.lambda[i].toFixed(1))+
+        "</td>";
+    });
+    html+="</tr>";
+  }
+  html+='<tr><td>最先达到 [M]</td>';
+  ["short","long"].forEach(k=>{
+    const s=snap[k];
+    html+='<td class="'+(s&&s.first>=0?"first-warn":"")+'">'+(s&&s.first>=0?["A","B","C"][s.first]+" 桩(λ="+s.lambda[s.first].toFixed(1)+")":"—")+"</td>";
+  });
+  html+="</tr>";
+  t.innerHTML=html;
+}
+
+/* ============ 指针交互 ============ */
+function toScene(e){
+  const r=svg.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*W/r.width, y:(e.clientY-r.top)*HH/r.height};
+}
+svg.addEventListener("pointerdown",e=>{
+  const p=toScene(e);
+  for(const t of hitTargets){
+    if(Math.hypot(p.x-t.x,p.y-t.y)<=t.r){drag={type:t.type,i:t.i};svg.setPointerCapture(e.pointerId);e.preventDefault();break;}
+  }
+});
+svg.addEventListener("pointermove",e=>{
+  const p=toScene(e);
+  if(drag){
+    const b=states[active].bollards[drag.i];
+    if(drag.type==="h"){
+      b.h=Math.min(POST_H-0.1,Math.max(0.6,(BASE_Y-p.y)/SCALE));
+    }else{
+      b.alpha=Math.min(60,Math.max(-60,(p.x-b.bx)/1.2));
+    }
+    render();
+  }else{
+    let over=false;
+    for(const t of hitTargets){ if(Math.hypot(p.x-t.x,p.y-t.y)<=t.r){over=true;break;} }
+    svg.style.cursor=over?"pointer":"default";
+  }
+});
+["pointerup","pointercancel"].forEach(ev=>svg.addEventListener(ev,()=>drag=null));
+
+/* ============ 控件 ============ */
+function bindSlider(id,vid,key){
+  const sl=document.getElementById(id);
+  sl.addEventListener("input",()=>{
+    env[key]=parseFloat(sl.value);
+    document.getElementById(vid).textContent=env[key].toFixed(1)+" kN";
+    render();
+  });
+}
+bindSlider("sl-wind","v-wind","wind");
+bindSlider("sl-cur","v-cur","current");
+
+function switchPreset(k){
+  active=k;
+  history.replaceState(null,"","#"+k);
+  document.getElementById("btn-short").classList.toggle("active",k==="short");
+  document.getElementById("btn-long").classList.toggle("active",k==="long");
+  document.getElementById("preset-tag").textContent="当前:"+(k==="short"?"短缆":"长缆");
+  render();
+}
+addEventListener("hashchange",()=>{
+  const k=location.hash==="#long"?"long":"short";
+  if(k!==active) switchPreset(k);
+});
+document.getElementById("btn-short").addEventListener("click",()=>switchPreset("short"));
+document.getElementById("btn-long").addEventListener("click",()=>switchPreset("long"));
+document.getElementById("btn-reset").addEventListener("click",()=>{
+  const xs=active==="short"?[360,560,760]:[260,560,860];
+  states[active].bollards=defaultBollards(xs);
+  render();
+});
+
+/* ============ 动画:水面波纹 ============ */
+two.bind("update",frame=>{
+  waves.forEach(w=>{
+    const base=Math.round(w.phase/1.3)*82;
+    w.line.vertices.forEach((v,i)=>{
+      v.y=BASE_Y+30+base+Math.sin(frame/22+i*0.9+w.phase)*3;
+    });
+  });
+  if(!drag) render();
+});
+
+/* ============ 初始化 ============ */
+layout();
+// URL 参数支持:#long?wind=40&cur=25 便于分享特定工况
+(function applyUrlParams(){
+  const q=location.hash.split("?")[1];
+  if(!q)return;
+  new URLSearchParams(q).forEach((v,k)=>{
+    if(k==="wind"||k==="cur"){
+      env[k]=parseFloat(v);
+      const id=k==="wind"?"sl-wind":"sl-cur", vid=k==="wind"?"v-wind":"v-cur";
+      const sl=document.getElementById(id);
+      sl.value=env[k];
+      document.getElementById(vid).textContent=env[k].toFixed(1)+" kN";
+    }
+  });
+})();
+document.getElementById("btn-short").classList.toggle("active",active==="short");
+document.getElementById("btn-long").classList.toggle("active",active==="long");
+document.getElementById("preset-tag").textContent="当前:"+(active==="short"?"短缆":"长缆");
+render();
+two.play();
+
+})();
+</script>
+</body></html>
