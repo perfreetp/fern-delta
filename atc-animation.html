@@ -1,0 +1,799 @@
+<title>加工中心机械手换刀仿真 · PixiJS</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+  :root{
+    --bg:#0e131b; --panel:#161e2b; --panel2:#1d2839; --line:#2b3a52;
+    --fg:#dbe6f5; --dim:#8aa0bd; --accent:#4db6ff; --ok:#46d18b;
+    --warn:#ffb44d; --bad:#ff6b6b; --purple:#b58cff;
+    padding-top: max(0px, env(safe-area-inset-top));
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+  @media (prefers-color-scheme: dark){ :root{ color-scheme: dark } }
+  *{ box-sizing:border-box; }
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:13px/1.5 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    padding-left:max(14px, env(safe-area-inset-left));
+    padding-right:max(14px, env(safe-area-inset-right));
+  }
+  img{max-width:100%}
+  [hidden]{display:none!important}
+  .wrap{ max-width:1320px; margin:0 auto; padding:14px 0 24px; }
+  h1{ font-size:17px; margin:2px 0 10px; font-weight:600; letter-spacing:.5px; }
+  h1 small{ color:var(--dim); font-weight:400; margin-left:10px; font-size:12px; }
+  .stage{ position:relative; width:100%; aspect-ratio:1280/860;
+          border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#0b1018; }
+  canvas{ display:block; width:100%; height:100%; }
+  .hud{ position:absolute; pointer-events:none; }
+  .hud .box{ background:rgba(18,26,40,.86); border:1px solid var(--line);
+             border-radius:8px; padding:9px 11px; backdrop-filter:blur(4px); }
+  .hud-tl{ top:10px; left:10px; width:218px; }
+  .hud-tr{ top:10px; right:10px; width:226px; }
+  .hud-bl{ bottom:10px; left:10px; }
+  .hud-br{ bottom:10px; right:10px; }
+  .row{ display:flex; justify-content:space-between; gap:10px; padding:2px 0; }
+  .row .k{ color:var(--dim); }
+  .row .v{ font-variant-numeric:tabular-nums; font-weight:600; }
+  .title{ font-size:12px; color:var(--accent); font-weight:700; letter-spacing:1px;
+          border-bottom:1px solid var(--line); padding-bottom:5px; margin-bottom:5px; }
+  #gap{ font-size:15px; }
+  .gap-ok{ color:var(--ok)!important } .gap-warn{ color:var(--warn)!important } .gap-bad{ color:var(--bad)!important }
+  .pill{ display:inline-block; padding:1px 8px; border-radius:99px; font-size:11px; font-weight:700; }
+  .pill-direct{ background:rgba(70,209,139,.16); color:var(--ok); border:1px solid rgba(70,209,139,.5); }
+  .pill-detour{ background:rgba(255,180,77,.16); color:var(--warn); border:1px solid rgba(255,180,77,.5); }
+  .pill-idle{ background:rgba(138,160,189,.16); color:var(--dim); border:1px solid var(--line); }
+  .controls{ display:flex; flex-wrap:wrap; gap:10px; align-items:center;
+             background:var(--panel); border:1px solid var(--line); border-radius:10px;
+             padding:10px 14px; margin-top:12px; }
+  .controls label{ color:var(--dim); }
+  input[type=range]{ width:230px; accent-color:var(--accent); }
+  button{ background:var(--panel2); color:var(--fg); border:1px solid var(--line);
+          border-radius:7px; padding:6px 14px; cursor:pointer; font-size:12.5px; }
+  button:hover{ border-color:var(--accent); color:var(--accent); }
+  button.primary{ background:#1d4ed8; border-color:#3b6fff; color:#fff; }
+  button.primary:hover{ background:#2558e6; color:#fff; }
+  .preset{ font-size:11.5px; padding:5px 10px; }
+  .note{ color:var(--dim); font-size:11.5px; margin-top:10px; line-height:1.7; }
+  .note code{ color:var(--purple); background:var(--panel); padding:1px 5px; border-radius:4px; }
+  #hint{ color:var(--warn); font-size:11.5px; min-height:16px; margin-top:6px; }
+  .sep{ width:1px; height:22px; background:var(--line); }
+</style>
+
+<div class="wrap">
+  <h1>立式加工中心 · 圆盘刀库机械手换刀过程仿真
+    <small>PixiJS 渲染 · 世界坐标单位 mm · 画面比例 1:1(0.54 px/mm)</small>
+  </h1>
+
+  <div class="stage" id="stage">
+    <!-- 左上:实时读数 -->
+    <div class="hud hud-tl"><div class="box">
+      <div class="title">实时监测</div>
+      <div class="row"><span class="k">运行阶段</span><span class="v" id="phase">待机</span></div>
+      <div class="row"><span class="k">输送模式</span><span class="v"><span id="mode" class="pill pill-idle">—</span></span></div>
+      <div class="row"><span class="k">最小间隙</span><span class="v" id="gap">—</span></div>
+      <div class="row"><span class="k">最近障碍</span><span class="v" id="gapObj">—</span></div>
+      <div class="row"><span class="k">换刀已用</span><span class="v" id="elapsed">0.00 s</span></div>
+      <div class="row"><span class="k">预计总时长</span><span class="v" id="total">—</span></div>
+    </div></div>
+
+    <!-- 右上:位姿读数 -->
+    <div class="hud hud-tr"><div class="box">
+      <div class="title">机械手臂位姿(逆解实算)</div>
+      <div class="row"><span class="k">末端 X</span><span class="v" id="eeX">—</span></div>
+      <div class="row"><span class="k">末端 Z</span><span class="v" id="eeZ">—</span></div>
+      <div class="row"><span class="k">大臂角 θ₁</span><span class="v" id="th1">—</span></div>
+      <div class="row"><span class="k">小臂角 θ₂</span><span class="v" id="th2">—</span></div>
+      <div class="row"><span class="k">肘角(相对)</span><span class="v" id="elb">—</span></div>
+      <div class="row"><span class="k">逆解裕量</span><span class="v" id="reach">—</span></div>
+    </div></div>
+
+    <!-- 左下:图例 -->
+    <div class="hud hud-bl"><div class="box" style="font-size:11.5px;color:var(--dim)">
+      <span style="color:var(--ok)">━ 绿色路径:直送无碰撞</span> &nbsp;
+      <span style="color:var(--warn)">━ 橙色路径:上绕避障</span><br>
+      <span style="color:var(--bad)">⌀ 红色标注:连杆—障碍最小间隙</span> &nbsp;
+      点击刀库圆盘上的任一刀位开始换刀
+    </div></div>
+  </div>
+
+  <div id="hint"></div>
+
+  <div class="controls">
+    <label>工件高度 H</label>
+    <input type="range" id="heightSlider" min="80" max="740" step="10" value="460">
+    <span class="v" id="heightVal">460 mm</span>
+    <div class="sep"></div>
+    <button class="preset" data-h="260">标准工件 260</button>
+    <button class="preset" data-h="460">预置高工件 460</button>
+    <button class="preset" data-h="740">极限工件 740</button>
+    <div class="sep"></div>
+    <label>动画速度</label>
+    <input type="range" id="speedSlider" min="0.4" max="2" step="0.1" value="1" style="width:130px">
+    <span class="v" id="speedVal">1.0×</span>
+    <div class="sep"></div>
+    <button id="pauseBtn">暂停</button>
+    <button id="resetBtn" class="primary">复位</button>
+  </div>
+
+  <div class="note">
+    几何与算法说明:机械手为两连杆平面臂,杆长固定 <code>L₁=460mm,L₂=340mm</code>(臂展 800),基座位于立柱侧
+    (970, 470);每个路径点由解析逆解求解关节角 ——
+    <code>c₂=(d²−L₁²−L₂²)/(2L₁L₂)</code>,<code>θ₂=acos(c₂)</code>,
+    <code>θ₁=φ−atan2(L₂sinθ₂, L₁+L₂cosθ₂)</code>(肘上构型),角度随路径逐点实算而非手绘。
+    碰撞体包含大臂、小臂、竖直刀柄与夹爪四类杆段,对工件及两件夹具的矩形包络做线段-矩形距离检测;
+    直送路径上任一位姿的连杆—障碍真实间隙小于规划阈值 <code>90mm</code>(30mm 物理安全裕量 + 60mm 避碰缓冲)即判冲突,
+    规划器在路径中点上方生成绕行点并以 70mm 步距迭代抬升直至全路径无碰撞;HUD 与画面标注显示的始终是<b>未加缓冲的真实最小间隙</b>。
+    主轴锥孔位 B、刀库换刀位 A、主轴 Z 向行程 500mm 均按真实加工中心比例布置;拖动高度滑块(含动画运行中)会实时重规划剩余路径,
+    工件超过约 640mm 时路径由直送翻转为上绕,总时长按路径长度/末端线速度 320mm·s⁻¹ 重新核算,关节转角读数同步变化。
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.0/pixi.min.js"></script>
+<script>
+/* ============================================================
+ * 1. 世界参数(全部单位 mm,真实比例 1:1)
+ * ============================================================ */
+const K = 0.54;                          // px / mm
+const OX = 140, OY = 723;                // 世界原点屏幕偏移
+const W2S = (x, z) => [OX + x * K, OY - z * K];
+
+const SPINDLE = { x: 480, noseZ: 1020 };                 // 主轴轴线 / 锥孔端面高度
+const B  = { x: 480, z: 900 };                           // 机械手送刀终点(腕点)
+const BIN = { x: 480, z: 960 };                          // 装入主轴后的腕点(上行 60)
+const MAG = { x: 1400, z: 820, R: 360, N: 18 };          // 圆盘刀库中心/半径/刀位数
+const A_PICK_ANG = Math.atan2(640 - MAG.z, 1090 - MAG.x);// 换刀位相对刀库中心的极角
+const A  = { x: MAG.x + MAG.R * Math.cos(A_PICK_ANG),
+             z: MAG.z + MAG.R * Math.sin(A_PICK_ANG) }; // 刀库换刀位 A
+const BASE = { x: 970, z: 470 };                         // 机械手基座
+const HOME = { x: 880, z: 600 };                         // 机械手停放腕点(画面内、刀库外空隙)
+const L1 = 460, L2 = 340;                                // 两段连杆固定长度(臂展 800)
+const R_LINK1 = 20, R_LINK2 = 16, R_TOOL = 15, R_JAW = 12;
+const TOOL_UP = 90, TOOL_DOWN = 55;                      // 腕点以上刀柄 / 以下夹爪长度
+const V_MOVE = 320, V_INS = 220, OMEGA_MAG = 2.2;       // 末端线速度/插刀速度/刀库角速度
+const T_GRIP = 0.3, SAFE = 30, PLAN_BUFFER = 60;               // 夹爪动作时间 / 真实安全裕量 / 规划避碰缓冲
+const PLAN_LIMIT = SAFE + PLAN_BUFFER;                        // 路径规划碰撞阈值 = 90mm
+
+let workH = 460;
+function obstacles(){
+  return [
+    { name:'工件',   x0:330, x1:660, z0:0, z1:workH },
+    { name:'左夹具', x0:220, x1:300, z0:0, z1:160 },
+    { name:'右夹具', x0:690, x1:770, z0:0, z1:160 },
+  ];
+}
+
+/* ============================================================
+ * 2. 几何工具:距离、线段-矩形、两连杆解析逆解
+ * ============================================================ */
+const sub=(a,b)=>({x:a.x-b.x,z:a.z-b.z});
+const add=(a,b)=>({x:a.x+b.x,z:a.z+b.z});
+const scl=(a,s)=>({x:a.x*s,z:a.z*s});
+const dot=(a,b)=>a.x*b.x+a.z*b.z;
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+
+function segSegDist(p1,p2,p3,p4){
+  const d1=sub(p2,p1), d2=sub(p4,p3), r=sub(p1,p3);
+  const a=dot(d1,d1), e=dot(d2,d2), f=dot(d2,r), c=dot(d1,r);
+  let u,v;
+  if(a<=1e-9 && e<=1e-9) return dist(p1,p3);
+  if(a<=1e-9){ u=0; v=clamp(f/e,0,1); }
+  else if(e<=1e-9){ v=0; u=clamp(-c/a,0,1); }
+  else{
+    const den=a*e-dot(d1,d2)**2;
+    u = den!==0 ? clamp((dot(d1,d2)*f-c*e)/den,0,1) : 0;
+    v = (dot(d1,d2)*u+f)/e;
+    if(v<0){ v=0; u=clamp(-c/a,0,1); }
+    else if(v>1){ v=1; u=clamp((dot(d1,d2)-c)/a,0,1); }
+  }
+  return dist(add(p1,scl(d1,u)), add(p3,scl(d2,v)));
+}
+function pointInRect(p,r){ return p.x>=r.x0&&p.x<=r.x1&&p.z>=r.z0&&p.z<=r.z1; }
+/** 线段到矩形的最短距离(中心线间距,不含半径) */
+function segRectDist(p1,p2,r){
+  if(pointInRect(p1,r)||pointInRect(p2,r)) return 0;
+  const c=[{x:r.x0,z:r.z0},{x:r.x1,z:r.z0},{x:r.x1,z:r.z1},{x:r.x0,z:r.z1}];
+  let m=Infinity;
+  for(let i=0;i<4;i++) m=Math.min(m, segSegDist(p1,p2,c[i],c[(i+1)%4]));
+  return m;
+}
+
+/** 两连杆逆解(肘上构型),返回关节角与各铰点;不可达返回 null */
+function ik(wx,wz){
+  const dx=wx-BASE.x, dz=wz-BASE.z, d=Math.hypot(dx,dz);
+  if(d > L1+L2-1 || d < Math.abs(L1-L2)+1) return null;
+  const c2=clamp((d*d-L1*L1-L2*L2)/(2*L1*L2),-1,1);
+  const th2=Math.acos(c2);
+  const phi=Math.atan2(dz,dx);
+  const th1=phi-Math.atan2(L2*Math.sin(th2), L1+L2*Math.cos(th2));
+  const elbow={x:BASE.x+L1*Math.cos(th1), z:BASE.z+L1*Math.sin(th1)};
+  const wrist={x:elbow.x+L2*Math.cos(th1+th2), z:elbow.z+L2*Math.sin(th1+th2)};
+  return {th1,th2,elbow,wrist,d,reachMargin:Math.min(L1+L2-d, d-Math.abs(L1-L2))};
+}
+
+/** 给定腕点位姿,返回机械手全部碰撞杆段(含半径) */
+function robotSegments(wrist){
+  const sol=ik(wrist.x,wrist.z);
+  if(!sol) return null;
+  const toolTop={x:wrist.x,z:wrist.z+TOOL_UP};
+  const jawTip={x:wrist.x,z:wrist.z-TOOL_DOWN};
+  return { sol, segs:[
+    {p0:BASE,p1:sol.elbow,r:R_LINK1,name:'大臂'},
+    {p0:sol.elbow,p1:wrist,r:R_LINK2,name:'小臂'},
+    {p0:wrist,p1:toolTop,r:R_TOOL,name:'刀柄'},
+    {p0:wrist,p1:jawTip,r:R_JAW,name:'夹爪'},
+  ]};
+}
+
+/** 整机位姿与所有障碍物的最小表面间隙,同时返回最近点对 */
+function minClearance(wrist){
+  const rs=robotSegments(wrist);
+  if(!rs) return {gap:0, pair:null, obj:'不可达', seg:null};
+  let best={gap:Infinity};
+  for(const s of rs.segs) for(const o of obstacles()){
+    const d=segRectDist(s.p0,s.p1,o);
+    const gap=d-s.r;
+    if(gap<best.gap) best={gap, obj:o.name, seg:s.name,
+      pair:closestPairSegRect(s.p0,s.p1,o)};
+  }
+  return best;
+}
+/** 线段与矩形的最近点对(真实几何投影,用于间隙标注线) */
+function closestPairSegRect(p1,p2,r){
+  const c=[{x:r.x0,z:r.z0},{x:r.x1,z:r.z0},{x:r.x1,z:r.z1},{x:r.x0,z:r.z1}];
+  let best={d:Infinity,a:null,b:null};
+  for(let i=0;i<4;i++){
+    const pair=closestPairSegSeg(p1,p2,c[i],c[(i+1)%4]);
+    if(pair.d<best.d) best={...pair};
+  }
+  // 处理线段端点落在矩形内的情况
+  for(const p of [p1,p2]) if(pointInRect(p,r))
+    return {a:p, b:{x:clamp(p.x,r.x0,r.x1), z:clamp(p.z,r.z0,r.z1)}, d:0};
+  return best;
+}
+function closestPairSegSeg(p1,p2,p3,p4){
+  const d1=sub(p2,p1), d2=sub(p4,p3), rr=sub(p1,p3);
+  const a=dot(d1,d1), e=dot(d2,d2), f=dot(d2,rr), c=dot(d1,rr);
+  let u,v;
+  if(a<=1e-9 && e<=1e-9) return {a:p1,b:p3,d:dist(p1,p3)};
+  if(a<=1e-9){ u=0; v=clamp(f/e,0,1); }
+  else if(e<=1e-9){ v=0; u=clamp(-c/a,0,1); }
+  else{
+    const den=a*e-dot(d1,d2)**2;
+    u = den!==0 ? clamp((dot(d1,d2)*f-c*e)/den,0,1) : 0;
+    v = (dot(d1,d2)*u+f)/e;
+    if(v<0){ v=0; u=clamp(-c/a,0,1); }
+    else if(v>1){ v=1; u=clamp((dot(d1,d2)-c)/a,0,1); }
+  }
+  const A=add(p1,scl(d1,u)), B=add(p3,scl(d2,v));
+  return {a:A,b:B,d:dist(A,B)};
+}
+
+/* ============================================================
+ * 3. 路径规划:直送优先,碰撞则上绕,迭代抬升直到无碰撞
+ * ============================================================ */
+function configClear(wrist, limit=PLAN_LIMIT){
+  const rs=robotSegments(wrist);
+  if(!rs) return false;
+  for(const s of rs.segs) for(const o of obstacles())
+    if(segRectDist(s.p0,s.p1,o)-s.r <= limit) return false;
+  return true;
+}
+function polylineClear(pts, limit=PLAN_LIMIT){
+  for(let i=0;i<pts.length-1;i++){
+    const len=dist(pts[i],pts[i+1]), n=Math.max(2,Math.ceil(len/25));
+    for(let k=0;k<=n;k++){
+      const t=k/n, w={x:pts[i].x+(pts[i+1].x-pts[i].x)*t,
+                      z:pts[i].z+(pts[i+1].z-pts[i].z)*t};
+      if(!configClear(w,limit)) return false;
+    }
+  }
+  return true;
+}
+/** 在给定间隙阈值下搜索绕行折线;找到返回 plan,否则返回 null */
+function searchDetour(from,to,top,limit){
+  // 策略A:单中点斜绕,逐步抬高、必要时向基座侧横移
+  let Dz=top+limit+140, Dx=(from.x+to.x)/2;
+  for(let i=0;i<12;i++){
+    const D={x:Dx,z:Dz};
+    if(ik(D.x,D.z) && polylineClear([from,D,to],limit))
+      return {pts:[from,D,to],detour:true,D};
+    Dz+=70;
+    if(Dz>1150){ Dx=clamp(Dx-45,BASE.x-240,BASE.x+240); Dz=top+limit+140; }
+  }
+  // 策略B:正交上绕,抬升高度受工作空间(臂展)约束
+  const reachableZ=BASE.z + Math.sqrt(Math.max(0,(L1+L2-40)**2-(to.x-BASE.x)**2));
+  const liftZ=Math.min(1150, top+limit+150, reachableZ);
+  const midX=(from.x+to.x)/2;
+  const liftX=clamp(from.x+120, to.x+60, BASE.x-40);
+  for(let extra=0; extra<=120; extra+=40){
+    const z=Math.min(liftZ+extra, reachableZ);
+    const cand=[from,{x:liftX,z:from.z+40},{x:liftX,z},{x:midX,z},{x:to.x,z},to];
+    if(polylineClear(cand,limit)) return {pts:cand,detour:true,D:{x:midX,z},orth:true};
+  }
+  return null;
+}
+function planPath(from,to){
+  // 直送(缓冲阈值)
+  if(polylineClear([from,to])) return {pts:[from,to], detour:false};
+  const lo=Math.min(from.x,to.x), hi=Math.max(from.x,to.x);
+  let top=0;
+  for(const o of obstacles())
+    if(o.x1>=lo && o.x0<=hi) top=Math.max(top,o.z1);
+  // 一级:带规划缓冲的舒适绕行
+  const comfortable=searchDetour(from,to,top,PLAN_LIMIT);
+  if(comfortable) return comfortable;
+  // 二级:应急绕行,仅保证真实物理安全裕量(极限高度/中途重规划工况)
+  // 若起点本身已侵入安全裕量,先纯竖直抬升脱离;起点采样豁免(既成侵入态),要求抬升段其余部分合规
+  if(!configClear(from,SAFE)){
+    const segClearExceptStart=(p0,p1,limit)=>{
+      const len=dist(p0,p1), n=Math.max(4,Math.ceil(len/15));
+      for(let k=1;k<=n;k++){ const t=k/n;
+        if(!configClear({x:p0.x+(p1.x-p0.x)*t, z:p0.z+(p1.z-p0.z)*t}, limit)) return false; }
+      return true;
+    };
+    for(const up of [60,120,200,300]){
+      const evac={x:from.x, z:from.z+up};
+      if(ik(evac.x,evac.z) && configClear(evac,SAFE) && segClearExceptStart(from,evac,SAFE)){
+        const rest=searchDetour(evac,to,top,SAFE);
+        if(rest) return {pts:[from,evac,...rest.pts.slice(1)],detour:true,emergency:true,evac:true};
+      }
+    }
+  }
+  const emergency=searchDetour(from,to,top,SAFE);
+  if(emergency) return {...emergency, emergency:true};
+  return {pts:[from,to], detour:true, fail:true};
+}
+/** 把折线转为弧长参数表 */
+function buildPath(plan){
+  const pts=plan.pts, cum=[0];
+  for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+dist(pts[i-1],pts[i]));
+  return {pts,cum,len:cum[cum.length-1],detour:plan.detour,fail:!!plan.fail};
+}
+function samplePath(path,s){
+  if(!(path.len>0)) return {...path.pts[path.pts.length-1]};   // 零长路径:直接取终点,杜绝 0/0
+  s=clamp(s,0,path.len);
+  let i=1; while(i<path.cum.length && path.cum[i]<s) i++;
+  if(i>=path.pts.length) return {...path.pts[path.pts.length-1]};
+  const seg=path.cum[i]-path.cum[i-1];
+  const t=seg>1e-9 ? (s-path.cum[i-1])/seg : 0;
+  return {x:path.pts[i-1].x+(path.pts[i].x-path.pts[i-1].x)*t,
+          z:path.pts[i-1].z+(path.pts[i].z-path.pts[i-1].z)*t};
+}
+
+/* ============================================================
+ * 4. PixiJS 场景
+ * ============================================================ */
+const app=new PIXI.Application({width:1280,height:860,antialias:true,
+  background:'#0b1018', resolution:window.devicePixelRatio||1, autoDensity:true});
+document.getElementById('stage').appendChild(app.view);
+
+const gStatic=new PIXI.Graphics(), gObst=new PIXI.Graphics(),
+      gPath=new PIXI.Graphics(), gArm=new PIXI.Graphics(),
+      gMark=new PIXI.Graphics();
+app.stage.addChild(gStatic,gObst);
+
+const txt=(s,size=12,color=0x8aa0bd,align='left')=>{
+  const t=new PIXI.Text(s,{fontFamily:'Microsoft YaHei,PingFang SC,sans-serif',
+    fontSize:size,fill:color,align}); t.resolution=2; return t;
+};
+function dimLine(g,x1,z1,x2,z2,label,color=0x5f7392){
+  const [a,b]=[W2S(x1,z1),W2S(x2,z2)];
+  g.lineStyle(1,color,.9).moveTo(a[0],a[1]).lineTo(b[0],b[1]);
+  g.drawCircle(a[0],a[1],3).drawCircle(b[0],b[1],3);
+  const t=txt(label,11,color); t.position.set((a[0]+b[0])/2+6,(a[1]+b[1])/2-16);
+  g.addChild(t);
+}
+
+/* ---------- 固定机床部件 ---------- */
+function drawStatic(){
+  gStatic.clear(); gStatic.removeChildren();
+  const rect=(x0,z0,x1,z1,color,alpha=1)=>{
+    const [sx0,sy0]=W2S(x0,z1), [sx1,sy1]=W2S(x1,z0);
+    gStatic.beginFill(color,alpha).drawRect(sx0,sy0,sx1-sx0,sy1-sy0).endFill();
+  };
+  // 地面 / 床身
+  rect(-100,-180,1820,-120,0x141d2b);
+  rect(-100,-120,1820,-100,0x223047);
+  // 工作台(T 型槽)
+  rect(100,-100,1100,0,0x2c3d57);
+  gStatic.lineStyle(1,0x44597a);
+  for(let x=160;x<=1040;x+=110){ const [p1,p2]=[W2S(x,-95),W2S(x,-8)];
+    gStatic.moveTo(p1[0],p1[1]).lineTo(p2[0],p2[1]); }
+  const tt=txt('工作台',12); tt.position.set(...W2S(140,-60)); gStatic.addChild(tt);
+  // 立柱与导轨
+  rect(1150,-100,1330,1180,0x1b2740);
+  rect(1180,300,1210,820,0x33476b);
+  // 主轴箱 + 主轴
+  rect(400,1000,560,1150,0x35507e);                       // 主轴箱
+  rect(452,940,508,1000,0x4a679c);                        // 主轴套
+  gStatic.beginFill(0x223047).drawPolygon( // 锥孔(刀尖朝上装入)
+    [W2S(458,940),W2S(502,940),W2S(488,915),W2S(472,915)].flat()).endFill();
+  const ns=txt('主轴 (Z 行程 500mm)',12,0x9fc0e8);
+  ns.position.set(...W2S(560,1100)); gStatic.addChild(ns);
+  // Z 行程标注
+  dimLine(gStatic,260,300,260,800,'Z=500');
+  gStatic.lineStyle(1,0x5f7392).moveTo(...W2S(260,300)).lineTo(...W2S(452,300))
+                                     .moveTo(...W2S(260,800)).lineTo(...W2S(452,800));
+  // 机械手基座
+  const [bx,bz]=W2S(BASE.x,BASE.z);
+  gStatic.beginFill(0x55709c).drawCircle(bx,bz,16).endFill()
+         .lineStyle(2,0x8fb4e6).drawCircle(bx,bz,16);
+  const bt=txt('机械手基座',11,0xb9c9e0); bt.position.set(bx-92,bz-30); gStatic.addChild(bt);
+  // 换刀位 / 主轴位标注
+  const pa=W2S(A.x,A.z), pb=W2S(B.x,B.z);
+  gStatic.lineStyle(1,0xffb44d,.8).drawCircle(pa[0],pa[1],9);
+  gStatic.lineStyle(1,0x46d18b,.8).drawCircle(pb[0],pb[1],9);
+  const la=txt('A 刀库换刀位',11,0xffb44d); la.position.set(pa[0]-118,pa[1]+12); gStatic.addChild(la);
+  const lb=txt('B 主轴位',11,0x46d18b); lb.position.set(pb[0]-78,pb[1]-24); gStatic.addChild(lb);
+  // 比例尺 500mm
+  const [s0,s1]=W2S(1400,-150), [s2]=W2S(1900,-150);
+  gStatic.lineStyle(2,0x8aa0bd).moveTo(s0[0],s0[1]).lineTo(s2[0],s1[1]);
+  gStatic.moveTo(s0[0],s0[1]-5).lineTo(s0[0],s0[1]+5)
+         .moveTo(s2[0],s2[1]-5).lineTo(s2[0],s2[1]+5);
+  const sc=txt('比例尺 500 mm',11); sc.position.set(s0[0]-6,s0[1]+8); gStatic.addChild(sc);
+}
+
+/* ---------- 工件与夹具(随高度重建) ---------- */
+function drawObstacles(){
+  gObst.clear();
+  const rect=(o,color,alpha=1)=>{
+    const [x0,y0]=W2S(o.x0,o.z1),[x1,y1]=W2S(o.x1,o.z0);
+    gObst.beginFill(color,alpha).lineStyle(1.5,0x000000,.35)
+         .drawRect(x0,y0,x1-x0,y1-y0).endFill();
+  };
+  for(const o of obstacles()){
+    if(o.name==='工件'){
+      rect(o,0x8a6b4d);
+      // 工件纹理线
+      gObst.lineStyle(1,0x6d543c);
+      for(let z=80;z<o.z1;z+=80){ const [p1,p2]=[W2S(o.x0,z),W2S(o.x1,z)];
+        gObst.moveTo(p1[0],p1[1]).lineTo(p2[0],p2[1]); }
+      const t=txt(`工件 H=${workH}`,12,0xe8c9a6);
+      t.position.set(...W2S((o.x0+o.x1)/2-60,o.z1+12)); gObst.addChild(t);
+    }else{
+      rect(o,0x4d5f7e);
+      const t=txt(o.name,11,0xb9c9e0);
+      t.position.set(...W2S(o.x0-4,o.z1+10)); gObst.addChild(t);
+      // 夹具压板
+      const [p1,p2]=[W2S(o.x0-8,o.z1+18),W2S(o.x1+8,o.z1+18)];
+      gObst.lineStyle(4,0x7188ad).moveTo(p1[0],p1[1]).lineTo(p2[0],p2[1]);
+    }
+  }
+}
+
+/* ---------- 圆盘刀库(独立容器,y 轴翻转使局部坐标即世界 mm) ---------- */
+const magLayer=new PIXI.Container();
+{
+  const [mx,my]=W2S(MAG.x,MAG.z);
+  magLayer.position.set(mx,my); magLayer.scale.set(K,-K);
+}
+// 动态机械手与标注始终位于刀库之上,避免连杆被圆盘遮挡
+app.stage.addChild(magLayer,gPath);
+app.stage.addChild(gArm,gMark);
+let magAngle=0, selectedTool=-1, takenTool=-1;
+const potHit=[];
+function buildMagazine(){
+  magLayer.removeChildren(); potHit.length=0;
+  const disc=new PIXI.Graphics();
+  disc.lineStyle(3,0x6f8fc0).beginFill(0x1a2740,.92).drawCircle(0,0,MAG.R).endFill();
+  disc.lineStyle(1,0x33476b).drawCircle(0,0,MAG.R*0.62);
+  for(let i=0;i<8;i++){ const a=i*Math.PI/4;
+    disc.moveTo(0,0).lineTo(MAG.R*0.95*Math.cos(a),MAG.R*0.95*Math.sin(a)); }
+  disc.beginFill(0x35507e).drawCircle(0,0,46).endFill();
+  magLayer.addChild(disc);
+  const tag=txt('圆盘刀库 BT40 × 18',13,0x9fc0e8);
+  tag.scale.set(1/K,-1/K); tag.position.set(-95,-MAG.R-52); magLayer.addChild(tag);
+  for(let i=0;i<MAG.N;i++){
+    const a=A_PICK_ANG - i*2*Math.PI/MAG.N;           // 刀位 i 的初始极角
+    const px=MAG.R*Math.cos(a), pz=MAG.R*Math.sin(a);
+    const pot=new PIXI.Graphics();
+    pot.beginFill(0x0e1626).lineStyle(2,0x6f8fc0).drawCircle(0,0,30).endFill();
+    if(i===selectedTool) pot.lineStyle(3,0xffb44d).drawCircle(0,0,35); // 选中高亮
+    // 刀具(刀柄+刀杆),径向朝外
+    if(i!==takenTool){
+      pot.lineStyle(8,0xd8dee8).moveTo(0,0).lineTo(0,46);
+      pot.lineStyle(4,0xc9a14d).moveTo(0,46).lineTo(0,72);
+    }
+    pot.rotation=-a;                                 // 刀具沿径向
+    pot.position.set(px,pz);
+    pot.interactive=true; pot.cursor='pointer'; pot._tool=i;
+    pot.on('pointertap',()=>startCycle(i));
+    const num=txt(String(i+1),13,i===selectedTool?0xffb44d:0x9fc0e8,'center');
+    num.scale.set(1/K,-1/K); num.position.set(-8,-46); pot.addChild(num);
+    magLayer.addChild(pot); potHit.push(pot);
+  }
+}
+buildMagazine();
+
+/* ---------- 路径预览 ---------- */
+let preview=null;
+function drawPreview(path){
+  gPath.clear();
+  if(!path) return;
+  const col=path.detour?0xffb44d:0x46d18b;
+  gPath.lineStyle(2.5,col,.85);
+  for(let i=0;i<path.pts.length-1;i++){
+    const a=W2S(path.pts[i].x,path.pts[i].z), b=W2S(path.pts[i+1].x,path.pts[i+1].z);
+    gPath.moveTo(a[0],a[1]);
+    const n=Math.max(2,Math.ceil(dist(path.pts[i],path.pts[i+1])/18));
+    for(let k=1;k<=n;k++){ const t=k/n;
+      gPath.lineTo(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t); }
+  }
+  for(const p of path.pts){ const [sx,sy]=W2S(p.x,p.z);
+    gPath.lineStyle(1.5,col).drawCircle(sx,sy,5); }
+  if(path.detour && path.pts[1]){
+    const t=txt('上绕点 D',11,0xffb44d);
+    t.position.set(...W2S(path.pts[1].x+12,path.pts[1].z)); gPath.addChild(t);
+  }
+}
+
+/* ---------- 机械手逐帧重绘 ---------- */
+let heldTool=false;
+function drawArm(wrist){
+  gArm.clear();
+  const rs=robotSegments(wrist);
+  if(!rs) return;
+  const {elbow}=rs.sol;
+  const link=(p0,p1,r,color)=>{
+    const a=W2S(p0.x,p0.z), b=W2S(p1.x,p1.z);
+    gArm.lineStyle(r*2*K+4,0x0a0f16,1).moveTo(a[0],a[1]).lineTo(b[0],b[1]); // 深色外描边
+    gArm.lineStyle(r*2*K,color,1).moveTo(a[0],a[1]).lineTo(b[0],b[1]);      // 实心杆芯
+  };
+  link(BASE,elbow,R_LINK1,0x5b82c0);
+  link(elbow,wrist,R_LINK2,0x7aa7e8);
+  // 关节铰点
+  for(const p of [BASE,elbow,wrist]){ const [sx,sy]=W2S(p.x,p.z);
+    gArm.beginFill(0xdce8fa).lineStyle(2,0x2c3d57).drawCircle(sx,sy,p===BASE?10:8).endFill(); }
+  const [wx,wz]=W2S(wrist.x,wrist.z);
+  // 夹爪(两片)
+  gArm.lineStyle(4,0xd8dee8,1)
+    .moveTo(wx-8,wz+4).lineTo(wx-11,wz+TOOL_DOWN*K)
+    .moveTo(wx+8,wz+4).lineTo(wx+11,wz+TOOL_DOWN*K);
+  // 夹持的刀具(竖直姿态)
+  if(heldTool){
+    gArm.lineStyle(9*K,0xd8dee8).moveTo(wx,wz).lineTo(wx,wz-TOOL_UP*K);
+    gArm.lineStyle(5*K,0xc9a14d).moveTo(wx,wz+TOOL_DOWN*K).lineTo(wx,wz+(TOOL_DOWN+26)*K);
+  }
+  const et=txt('肘',11,0xdce8fa); const [ex,ey]=W2S(elbow.x,elbow.z);
+  et.position.set(ex+8,ey-16); gArm.addChild(et);
+}
+
+/* ---------- 最小间隙标注(绕行时) ---------- */
+let markText=null;
+function drawMark(clearance, show){
+  gMark.clear();
+  if(markText){ gMark.removeChild(markText); markText=null; }
+  if(!show || !clearance.pair || !clearance.pair.b) return;
+  const {a,b}=clearance.pair;
+  const p0=W2S(a.x,a.z), p1=W2S(b.x,b.z);
+  const col=clearance.gap<SAFE+15?0xff6b6b:0xffb44d;
+  gMark.lineStyle(1.5,col,.95).moveTo(p0[0],p0[1]).lineTo(p1[0],p1[1]);
+  gMark.beginFill(col).drawCircle(p0[0],p0[1],3.5).drawCircle(p1[0],p1[1],3.5).endFill();
+  markText=txt(`最小间隙 ${clearance.gap.toFixed(1)} mm`,12,col);
+  markText.position.set((p0[0]+p1[0])/2+8,(p0[0]+p1[1])/2-18);
+  gMark.addChild(markText);
+}
+
+/* ============================================================
+ * 5. 换刀流程状态机
+ * IDLE→MAG(刀库转位)→PICKMOVE→GRIP→CARRY→INSERT→RELEASE→RETREAT→DONE
+ * ============================================================ */
+const PH={IDLE:'待机',MAG:'刀库转位',PICKMOVE:'机械手取刀',GRIP:'夹爪闭合',
+  CARRY:'路径输送',INSERT:'主轴装刀',RELEASE:'夹爪松开',RETREAT:'机械手退回',DONE:'换刀完成'};
+let phase='IDLE', phaseT=0, cycleStart=0, elapsed=0, totalPlan=0;
+let path=null, pathS=0, magTarget=0, paused=false, speedScale=1;
+let curWrist={...HOME}, previewPlan=null;
+
+function setPhase(p){ phase=p; phaseT=0; document.getElementById('phase').textContent=PH[p]; }
+function startCycle(i){
+  if(phase!=='IDLE' && phase!=='DONE'){ hint('请等待当前换刀动作结束,或按复位后再选刀'); return; }
+  hint('');
+  selectedTool=i;
+  const a_i=A_PICK_ANG - i*2*Math.PI/MAG.N;
+  let d=A_PICK_ANG-(a_i+magAngle);
+  while(d> Math.PI) d-=2*Math.PI;
+  while(d<-Math.PI) d+=2*Math.PI;
+  magTarget=magAngle+d;
+  // 总时长预估(各运动段按路径长度/速度 + 固定动作时间)
+  const pickPlan=buildPath(planPath(HOME,A));
+  const carryPlan=buildPath(planPath(A,B));
+  const insLen=dist(B,BIN);
+  const retPlan=buildPath(planPath(BIN,HOME));
+  totalPlan=Math.abs(d)/OMEGA_MAG + pickPlan.len/V_MOVE + T_GRIP
+          + carryPlan.len/V_MOVE + insLen/V_INS + T_GRIP + retPlan.len/V_MOVE;
+  elapsed=0; setPhase('MAG');
+}
+function beginMovePhase(next, target, speed){
+  const plan=planPath(curWrist,target);
+  path=buildPath(plan); pathS=0; path._speed=speed; path._next=next; path._target=target;
+  if(phase==='CARRY'){ // 实时重规划时修正总时长
+    // (初次进入时 totalPlan 已在 startCycle 中核算)
+  }
+  drawPreview(phase==='IDLE'?previewPlan:null);
+}
+function hint(s){ document.getElementById('hint').textContent=s; }
+
+function replanRemaining(){
+  if(!path) return;
+  const oldRemain=path.len-pathS;
+  if(oldRemain <= 1) return;                                  // 已到段尾,让主循环自然结束本段
+  const np=buildPath(planPath(curWrist,path._target));
+  if(!(np.len>0)) return;                                     // 规划退化保护
+  const delta=(np.len-oldRemain)/path._speed;
+  totalPlan+=delta;
+  // 保留运行时字段(速度/下一阶段/目标),仅替换几何,否则 _speed 丢失会导致 pathS=NaN 冻结
+  np._speed=path._speed; np._next=path._next; np._target=path._target;
+  path=np; pathS=0;                                           // 新路径从当前腕点(curWrist)重新计长
+}
+
+function update(dt){
+  if(paused||phase==='IDLE'||phase==='DONE') return;
+  elapsed+=dt; phaseT+=dt;
+  switch(phase){
+    case 'MAG':{
+      const d=magTarget-magAngle, step=OMEGA_MAG*dt;
+      magAngle += Math.abs(d)<=step ? d : Math.sign(d)*step;
+      magLayer.rotation=magAngle;
+      if(Math.abs(magTarget-magAngle)<1e-4) beginMovePhaseSafe('PICKMOVE',A,V_MOVE);
+      break;
+    }
+    case 'PICKMOVE':
+    case 'CARRY':
+    case 'RETREAT':
+    case 'INSERT':{
+      pathS+=path._speed*dt;
+      if(pathS>=path.len){
+        curWrist={...path.pts[path.pts.length-1]};
+        const nx=path._next;
+        if(nx==='GRIP'){ heldTool=true; takenTool=selectedTool; buildMagazine(); setPhase('GRIP'); }
+        else if(nx==='RELEASE'){ heldTool=false; setPhase('RELEASE'); }
+        else if(nx==='DONE'){ setPhase('DONE'); hint('换刀完成:可再选刀位开始下一次换刀,或调整工件高度观察路径变化'); }
+        else beginMovePhaseSafe(nx,phaseTargetOf(nx),nx==='INSERT'?V_INS:V_MOVE);
+      }else curWrist=samplePath(path,pathS);
+      break;
+    }
+    case 'GRIP': if(phaseT>=T_GRIP) beginMovePhaseSafe('CARRY',B,V_MOVE); break;
+    case 'RELEASE': if(phaseT>=T_GRIP) beginMovePhaseSafe('RETREAT',HOME,V_MOVE); break;
+  }
+}
+function phaseTargetOf(p){
+  return p==='PICKMOVE'?A : p==='CARRY'?B : p==='INSERT'?BIN : p==='RETREAT'?HOME : HOME;
+}
+function beginMovePhaseSafe(name,target,speed){
+  setPhase(name);
+  const plan=planPath(curWrist,target);
+  if(plan.fail) hint('⚠ 当前布局下无满足安全裕量的可行路径,已按最近试算路径执行,请降低工件高度');
+  path=buildPath(plan); pathS=0; path._speed=speed;
+  path._next = name==='PICKMOVE'?'GRIP' : name==='CARRY'?'INSERT'
+             : name==='INSERT'?'RELEASE' : name==='RETREAT'?'DONE':'DONE';
+  path._target=target;
+  gPath.clear();
+}
+
+/* ---------- 工件高度调整:实时重规划 ---------- */
+const slider=document.getElementById('heightSlider');
+slider.addEventListener('input',e=>{
+  workH=+e.target.value;
+  document.getElementById('heightVal').textContent=workH+' mm';
+  drawObstacles();
+  if(phase==='IDLE'||phase==='DONE'){
+    previewPlan=buildPath(planPath(A,B)); drawPreview(previewPlan);
+    hint(previewPlan.fail ? '⚠ 该高度下无满足安全裕量的可行路径' : '');
+  }else if(path && ['PICKMOVE','CARRY','INSERT','RETREAT'].includes(phase)){
+    replanRemaining();
+    hint(path.fail
+      ? '⚠ 无满足安全裕量的可行路径,请降低工件高度'
+      : `工件高度变更 → 剩余路径已实时重规划(${path.detour?'上绕避障':'直送'}),总时长同步修正`);
+  }
+});
+document.querySelectorAll('.preset').forEach(b=>b.onclick=()=>{
+  slider.value=b.dataset.h; slider.dispatchEvent(new Event('input'));
+});
+document.getElementById('speedSlider').oninput=e=>{
+  speedScale=+e.target.value;
+  document.getElementById('speedVal').textContent=speedScale.toFixed(1)+'×';
+};
+document.getElementById('pauseBtn').onclick=e=>{
+  paused=!paused; e.target.textContent=paused?'继续':'暂停';
+};
+document.getElementById('resetBtn').onclick=()=>{
+  phase='IDLE'; heldTool=false; selectedTool=takenTool=-1; magAngle=0;
+  magLayer.rotation=0; curWrist={...HOME}; path=null; elapsed=0; totalPlan=0;
+  paused=false; document.getElementById('pauseBtn').textContent='暂停';
+  document.getElementById('phase').textContent=PH.IDLE; hint('');
+  buildMagazine(); gPath.clear(); gMark.clear();
+  previewPlan=buildPath(planPath(A,B)); drawPreview(previewPlan);
+};
+
+/* ---------- HUD 刷新 ---------- */
+const $=id=>document.getElementById(id);
+function updateHUD(){
+  const sol=ik(curWrist.x,curWrist.z);
+  $('eeX').textContent=sol?curWrist.x.toFixed(1)+' mm':'不可达';
+  $('eeZ').textContent=sol?curWrist.z.toFixed(1)+' mm':'不可达';
+  if(sol){
+    const deg=r=>r*180/Math.PI;
+    $('th1').textContent=deg(sol.th1).toFixed(2)+'°';
+    $('th2').textContent=deg(sol.th2).toFixed(2)+'°';
+    $('elb').textContent=(180-deg(sol.th2)).toFixed(2)+'°';
+    $('reach').textContent=sol.reachMargin.toFixed(1)+' mm';
+  }else{ ['th1','th2','elb','reach'].forEach(k=>$(k).textContent='—'); }
+  $('elapsed').textContent=elapsed.toFixed(2)+' s';
+  $('total').textContent=totalPlan?totalPlan.toFixed(2)+' s':'—';
+  const moving=['PICKMOVE','CARRY','INSERT','RETREAT'].includes(phase);
+  const cl=minClearance(curWrist);
+  if(moving && isFinite(cl.gap)){
+    const g=Math.max(0,cl.gap);
+    const el=$('gap');
+    el.textContent=g.toFixed(1)+' mm';
+    el.className='v '+(g<SAFE+15?'gap-bad':g<80?'gap-warn':'gap-ok');
+    $('gapObj').textContent=`${cl.obj} / ${cl.seg}`;
+    drawMark(cl, phase==='CARRY' && path && path.detour);
+  }else{
+    $('gap').textContent='—'; $('gap').className='v'; $('gapObj').textContent='—';
+    drawMark(null,false);
+  }
+  // 输送模式徽标
+  const mp=$('mode');
+  if(phase==='CARRY'&&path){
+    if(path.detour){ mp.textContent='上绕绕行'; mp.className='pill pill-detour'; }
+    else { mp.textContent='直送'; mp.className='pill pill-direct'; }
+  }else if(previewPlan){
+    if(previewPlan.detour){ mp.textContent='预览:上绕'; mp.className='pill pill-detour'; }
+    else { mp.textContent='预览:直送'; mp.className='pill pill-direct'; }
+  }else{ mp.textContent='—'; mp.className='pill pill-idle'; }
+}
+
+/* ---------- 主循环 ---------- */
+drawStatic(); drawObstacles();
+previewPlan=buildPath(planPath(A,B)); drawPreview(previewPlan);
+let last=performance.now();
+let lastValidWrist={...curWrist};
+app.ticker.add(()=>{
+  const now=performance.now();
+  const dt=Math.min(0.05,(now-last)/1000)*speedScale;
+  last=now;
+  update(dt);
+  if(!isFinite(curWrist.x) || !isFinite(curWrist.z)){       // 位姿数值异常保护
+    console.error('wrist NaN detected, hold last valid pose');
+    curWrist={x:lastValidWrist.x, z:lastValidWrist.z};
+  }else lastValidWrist={...curWrist};
+  drawArm(curWrist);
+  updateHUD();
+});
+
+/* ---------- 自动化自检(?selftest,无头浏览器用) ---------- */
+if(location.search.includes('autoplay')){
+  setTimeout(()=>{ speedScale=2; startCycle(2); }, 300);
+}
+if(location.search.includes('selftest')){
+  const out=[];
+  const snap=t=>({t, phase:document.getElementById('phase').textContent,
+    mode:document.getElementById('mode').textContent,
+    gap:document.getElementById('gap').textContent,
+    total:document.getElementById('total').textContent,
+    eeX:document.getElementById('eeX').textContent, th1:document.getElementById('th1').textContent,
+    hint:document.getElementById('hint').textContent});
+  const setH=v=>{ const s=document.getElementById('heightSlider'); s.value=v;
+    s.dispatchEvent(new Event('input')); };
+  setTimeout(()=>{
+    setH(300);
+    out.push(snap('H300-preview'));
+    speedScale=2;
+    startCycle(2);                                   // 低工件启动,应直送
+    setTimeout(()=>{
+      setH(700);                                     // 运行中拉高,触发上绕重规划
+      out.push(snap('H700-midrun'));
+      setTimeout(()=>{
+        for(let i=0;i<12;i++) out.push(snap('sample'+i));
+        const node=document.createElement('div');
+        node.id='selftest-output';
+        node.textContent='SELFTEST_DONE '+JSON.stringify(out);
+        document.body.appendChild(node);
+      },1500);
+    },350);
+  },200);
+}
+</script>
