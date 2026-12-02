@@ -16,3 +16,14 @@ node_modules/
 __pycache__/
 .venv/
 venv/
+
+# 本项目运行产物
+/dist/
+/data/
+/server.log
+/vite-dev.log
+/npm-install.log
+/scratch-pos-test.mjs
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
