@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>手势路径运动与避让观察器 · Babylon.js</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app">
+  <canvas id="render"></canvas>
+  <div id="labels"></div>
+
+  <header id="topbar">
+    <div class="kicker">GESTURE PATH · OBSTACLE AVOIDANCE <span class="babylon-badge">Babylon.js 7</span></div>
+    <h1>手势沿路径运动与避让观察器</h1>
+    <p>手部标记沿路径匀速运动；按球体最近距离判定碰撞，若原始路径会碰撞，路径在障碍附近按几何安全半径连续向外偏移。拖动障碍球即可实时重新规划。</p>
+  </header>
+
+  <!-- 控制台 -->
+  <section id="controlPanel" class="panel" aria-label="控制台">
+    <h2>运行控制</h2>
+
+    <div class="seg" role="tablist" aria-label="路径模式">
+      <button type="button" data-mode="avoid" class="active" aria-pressed="true">避让偏移路径</button>
+      <button type="button" data-mode="raw" aria-pressed="false">原始直线路径</button>
+    </div>
+
+    <div class="btn-row">
+      <button type="button" id="playBtn" class="btn primary"><span class="ico" id="playIco">⏸</span><span id="playTxt">暂停</span></button>
+      <button type="button" id="resetMotionBtn" class="btn"><span class="ico">↺</span>回到起点</button>
+    </div>
+
+    <div class="slider-block">
+      <div class="slider-head">
+        <label for="speedRange">运动速度（匀速）</label>
+        <output id="speedVal">2.2 m/s</output>
+      </div>
+      <input type="range" id="speedRange" min="0.6" max="5" step="0.1" value="2.2" />
+    </div>
+
+    <div class="btn-row">
+      <button type="button" id="resetLayoutBtn" class="btn"><span class="ico">🧩</span>恢复预置布局</button>
+      <button type="button" id="resetCamBtn" class="btn"><span class="ico">🎥</span>复位视角</button>
+    </div>
+
+    <h2 style="margin-top:14px">显示选项</h2>
+    <div class="toggles">
+      <label class="toggle"><input type="checkbox" id="chkBase" checked /><span class="switch"></span>原始路径</label>
+      <label class="toggle"><input type="checkbox" id="chkPlan" checked /><span class="switch"></span>偏移路径</label>
+      <label class="toggle"><input type="checkbox" id="chkRings" checked /><span class="switch"></span>安全半径环</label>
+      <label class="toggle"><input type="checkbox" id="chkConnector" checked /><span class="switch"></span>最近距离线</label>
+      <label class="toggle"><input type="checkbox" id="chkLabels" checked /><span class="switch"></span>3D 标签</label>
+      <label class="toggle"><input type="checkbox" id="chkShadow" checked /><span class="switch"></span>阴影</label>
+    </div>
+
+    <div class="hint-box">
+      <b>操作：</b>直接<b>拖动彩色障碍球</b>改变位置，路径实时重规划；拖动空白处旋转视角，滚轮 / 双指缩放，右键平移。<br />
+      快捷键：<span class="key">空格</span>播放/暂停　<span class="key">R</span>回起点　<span class="key">L</span>恢复布局
+    </div>
+  </section>
+
+  <!-- 实时读数 -->
+  <section id="readoutPanel" class="panel" aria-label="距离读数与路径对比">
+    <h2>实时距离读数</h2>
+    <div class="gap-hero" id="gapHero" data-state="safe">
+      <div class="gap-main">
+        <div class="gap-caption">手部标记 → 最近障碍 · 两球表面净距</div>
+        <div class="gap-value"><span id="gapVal">0.00</span><span class="unit">m</span></div>
+      </div>
+      <div class="gap-status"><span class="pulse"></span><span id="gapStatusTxt">安全</span></div>
+    </div>
+    <div class="gap-meta">
+      <span>最近障碍：<b id="nearestName">—</b></span>
+      <span>球心距：<b id="centerDistVal">—</b> m</span>
+      <span id="modeNote"></span>
+    </div>
+    <canvas id="spark" width="640" height="92"></canvas>
+
+    <div class="section-title">各障碍最近净距（同步刷新）</div>
+    <div class="obs-list" id="obsList"></div>
+
+    <div class="length-block">
+      <div class="section-title">偏移前后路径长度对比</div>
+      <div class="length-grid">
+        <div class="length-card base">
+          <div class="lab">原始路径 L₀（直线）</div>
+          <div class="val"><span id="lenBase">20.00</span> m</div>
+        </div>
+        <div class="length-card plan">
+          <div class="lab">偏移路径 L₁（实时）</div>
+          <div class="val"><span id="lenPlan">—</span> m</div>
+        </div>
+      </div>
+      <div class="length-delta">
+        <span>绕开额外路程 ΔL = L₁ − L₀</span>
+        <b id="lenDelta">+0.00 m（0.0%）</b>
+      </div>
+      <div class="length-bars">
+        <div class="lbar-row base"><span>原始</span><div class="lbar-track"><i id="barBase" style="width:100%"></i></div><span class="num" id="barBaseNum">20.00</span></div>
+        <div class="lbar-row plan"><span>偏移</span><div class="lbar-track"><i id="barPlan" style="width:100%"></i></div><span class="num" id="barPlanNum">—</span></div>
+      </div>
+      <div class="formula">
+        碰撞判定：<code>gap = |C手 − C障| − r手 − r障</code>，<span class="bad">gap ≤ 0 即碰撞</span>。<br />
+        安全半径（两贴地球相切的几何关系）：<code>R = 2√(r手·r障) + δ</code>，r手 = 0.38 m，δ = 0.22 m，偏移路径在 R 之外连续绕行。<br />
+        预置障碍 1 居中 (0, 0)、r = 0.90 m：原始直线最小净距约 <span class="bad">−0.76 m（碰撞）</span>。
+      </div>
+    </div>
+  </section>
+
+  <div id="hintBar">
+    <span class="mouse-ico">🖱️</span><span><b>拖动障碍球</b> 实时重规划</span>
+    <span class="sep"></span>
+    <span>空白拖拽 <b>旋转视角</b></span>
+    <span class="sep"></span>
+    <span>滚轮 <b>缩放</b></span>
+    <span class="sep"></span>
+    <span>切换 <b>原始路径</b> 可观察直接碰撞</span>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <div class="lt">正在初始化 Babylon.js 场景…</div>
+  </div>
+</div>
+
+<script src="vendor/babylon.min.js"></script>
+<script src="js/planner.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

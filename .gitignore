@@ -16,3 +16,10 @@ node_modules/
 __pycache__/
 .venv/
 venv/
+
+# 无头验证产物
+tools/.chrome-profile/
+tools/.chrome-profile-diag/
+tools/.chrome-profile-probe/
+tools/.chrome-shot/
+tools/shots/
