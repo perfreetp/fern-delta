@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>手语词条成形观察器 · Babylon.js</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- 加载遮罩 -->
+<div id="loadMsg">
+  <div class="spin"></div>
+  <div id="loadText">正在加载 Babylon.js 骨骼引擎…</div>
+</div>
+
+<!-- 顶栏：标题 + 三个词条 + 对比/视角 -->
+<header class="topbar">
+  <div class="brand">
+    <svg class="brand-logo" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M14 27V13a2.7 2.7 0 0 1 5.4 0v10
+               M19.4 23V9.8a2.7 2.7 0 0 1 5.4 0V23
+               M24.8 23V11.5a2.7 2.7 0 0 1 5.4 0V25
+               M30.2 26V16a2.7 2.7 0 0 1 5.4 0v13.5c0 8.2-5.2 13.5-13.2 13.5
+               -7.6 0-11.8-4.4-14.2-10.6l-2.3-6.2a2.8 2.8 0 0 1 4.9-2.6L14 29"
+            stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </svg>
+    <div class="brand-text">
+      <h1>手语词条成形观察器</h1>
+      <p>Babylon.js · 简化骨骼绑定 · 四元数插值</p>
+    </div>
+  </div>
+
+  <nav class="entry-tabs" id="entryTabs" aria-label="词条选择">
+    <button class="btn entry-btn active" data-entry="hao" style="--ec:#46d6ff">
+      <b>好</b><span class="py">hǎo</span>
+    </button>
+    <button class="btn entry-btn" data-entry="xie" style="--ec:#b79bff">
+      <b>谢谢</b><span class="py">xièxie</span>
+    </button>
+    <button class="btn entry-btn" data-entry="ren" style="--ec:#54e08a">
+      <b>人</b><span class="py">rén</span>
+    </button>
+  </nav>
+
+  <div class="top-actions">
+    <button class="btn btn-warn" id="compareBtn">⇄ 对比易混词条对<span class="pair-tag">好 ↔ 谢谢</span></button>
+    <button class="btn btn-ghost" id="resetCamBtn" title="重置相机视角">⟳ 重置视角</button>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- 左栏：播放 / 时间轴 / 三组关键帧 -->
+  <aside class="panel panel-left">
+    <section class="card">
+      <h2>播放与时间轴</h2>
+      <div class="ctrl-row">
+        <button class="btn btn-primary" id="playBtn" aria-label="播放或暂停"></button>
+        <button class="btn icon-btn" id="stepBackBtn" title="上一帧（←）" aria-label="上一帧">◀</button>
+        <button class="btn icon-btn" id="stepFwdBtn" title="下一帧（→）" aria-label="下一帧">▶</button>
+        <select id="speedSel" title="播放速度" aria-label="播放速度">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+        <button class="btn ghost mini active" id="loopBtn" title="循环播放">循环</button>
+      </div>
+
+      <div class="timeline-wrap">
+        <input type="range" id="timeline" min="0" max="120" step="1" value="0"
+               aria-label="时间轴（0–120 帧）">
+        <div class="tick-track" id="tickTrack"></div>
+        <div class="time-read">
+          <span id="frameRead">帧 0 / 120</span>
+          <span id="timeRead">0.00s / 4.0s</span>
+          <span id="pctRead">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="seg hidden" id="kfViewSwitch">
+      <button class="kf-view-btn active" data-kf-view="A">关键帧视图 A · 好</button>
+      <button class="kf-view-btn" data-kf-view="B">B · 谢谢</button>
+    </div>
+
+    <div id="kfLists">
+      <section class="card kf-card">
+        <h2><span class="dot dot-hand"></span>手型关键帧 · 四元数 Slerp</h2>
+        <ul class="kf-list" id="handKfs"></ul>
+      </section>
+      <section class="card kf-card">
+        <h2><span class="dot dot-ori"></span>朝向关键帧 · 绕手腕轴</h2>
+        <ul class="kf-list" id="oriKfs"></ul>
+      </section>
+      <section class="card kf-card">
+        <h2><span class="dot dot-mouth"></span>口型关键帧 · 按帧切换</h2>
+        <ul class="kf-list" id="mouthKfs"></ul>
+      </section>
+      <div class="entry-note" id="entryNote"></div>
+    </div>
+
+    <div class="hint-box">
+      <p class="hint-title">插值与骨骼层级</p>
+      <p>手型在每个关节的关键帧四元数之间做 <code>Quaternion.Slerp</code>；当两四元数点积为负时先取反，强制走最短弧，避免翻转。</p>
+      <p>关节按 <b>手腕 → MCP → PIP → DIP</b>（拇指为 CMC → MCP → IP）嵌套，父关节旋转经场景图逐级带动子关节；手腕四元数位于整只手最顶层，朝向与手型同时作用时按层级合成。</p>
+      <p>拖动时间轴会立即暂停，可在任意帧停留观察；点击关键帧行或彩色刻度可直接跳帧。</p>
+    </div>
+  </aside>
+
+  <!-- 中央 3D 舞台 -->
+  <main class="stage" id="stage">
+    <canvas id="renderCanvas"></canvas>
+    <div class="stage-chip" id="modeChip"></div>
+    <div class="stage-hint">拖拽旋转视角 · 滚轮缩放 · 单击手指关节查看角度</div>
+    <div class="stage-credit">Babylon.js 7.34 · 120 帧 / 4.0s</div>
+    <div class="compare-hint-bar hidden" id="compareHintBar">
+      易混对：<b style="color:#46d6ff">好</b>（握拳、拇指伸直）↔ <b style="color:#b79bff">谢谢</b>（拇指钩曲、手腕前俯）；
+      橙色晕与差异表标出角度不同的关节
+    </div>
+  </main>
+
+  <!-- 右栏：对比表（对比模式置顶）/ 检查器 / 关节列表 / 手腕 / 口型 / 图例 -->
+  <aside class="panel panel-right">
+    <section class="card diff-card hidden" id="diffCard">
+      <h2>易混对手型差异 <span class="diff-pair">好 ↔ 谢谢</span></h2>
+      <p class="diff-hint">两双手同步播放、同一时间轴；角度从各自关节四元数实时回读。点击表格行或差异标签可锁定该关节。</p>
+      <div class="diff-summary" id="diffSummary"></div>
+      <div class="table-wrap">
+        <table class="diff-table">
+          <thead>
+            <tr><th>关节</th><th>A 弯曲</th><th>B 弯曲</th><th>Δ弯曲</th><th>Δ外展</th></tr>
+          </thead>
+          <tbody id="diffBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="inspectorCard">
+      <h2>关节检查器</h2>
+      <div id="inspectorBody"></div>
+      <div id="gaugeWrap" class="gauge-wrap hidden">
+        <svg id="angleGauge" viewBox="0 0 200 116" aria-hidden="true">
+          <path class="gauge-bg" d="M24 100 A76 76 0 0 0 176 100"></path>
+          <path id="gaugeArc" class="gauge-fg" d="M24 100 A76 76 0 0 0 176 100"></path>
+          <line id="gaugeNeedle" class="gauge-needle" x1="100" y1="100" x2="100" y2="38"></line>
+          <circle class="gauge-pivot" cx="100" cy="100" r="5.5"></circle>
+        </svg>
+      </div>
+      <div id="cmpBlock" class="cmp-block hidden">
+        <div class="kv"><span><i class="tag-a">A</i> 弯曲角（好）</span><b id="cmpA">--</b></div>
+        <div class="kv"><span><i class="tag-b">B</i> 弯曲角（谢谢）</span><b id="cmpB">--</b></div>
+        <div class="kv"><span>Δ 弯曲（B − A）</span><b id="cmpD">--</b></div>
+        <div class="kv"><span>Δ 外展</span><b id="cmpDS">--</b></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>关节快捷选择</h2>
+      <div class="joint-chips" id="jointChips"></div>
+    </section>
+
+    <section class="card">
+      <h2><span class="dot dot-ori"></span>手腕朝向读数</h2>
+      <div class="kv"><span>绕手腕轴扭转 Y</span><b id="wTwist">0.0°</b></div>
+      <div class="kv"><span>俯仰 pitch X</span><b id="wPitch">0.0°</b></div>
+      <div class="kv"><span>滚转 roll Z</span><b id="wRoll">0.0°</b></div>
+      <p class="mini-note">绿色 Y 轴即手腕旋转轴；点手掌/前臂也可选中手腕。</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="dot dot-mouth"></span>口型同步</h2>
+      <div id="mouthSingle">
+        <div class="mouth-card" id="mouthSingleSvg">
+          <svg class="mouth-svg" viewBox="0 0 200 120" aria-hidden="true"><g class="mouth-dynamic"></g></svg>
+          <div class="mouth-label">中性</div>
+        </div>
+        <div class="mouth-meta">
+          <span class="mouth-badge" id="mouthBadge">中性</span>
+          <span class="muted" id="mouthNote"></span>
+        </div>
+      </div>
+      <div id="mouthCompare" class="mouth-duo hidden">
+        <div class="mouth-card" id="mouthSvgA">
+          <svg class="mouth-svg" viewBox="0 0 200 120" aria-hidden="true"><g class="mouth-dynamic"></g></svg>
+          <div class="mouth-label"></div>
+        </div>
+        <div class="mouth-card" id="mouthSvgB">
+          <svg class="mouth-svg" viewBox="0 0 200 120" aria-hidden="true"><g class="mouth-dynamic"></g></svg>
+          <div class="mouth-label"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>图例与操作</h2>
+      <ul class="legend">
+        <li><span class="lg-dot" style="background:#ffd84d"></span>选中关节 · 金色高亮晕</li>
+        <li><span class="lg-dot" style="background:#ff6a33"></span>对比差异关节 · 橙色高亮晕</li>
+        <li><span class="lg-axis">RGB</span>手腕三轴：绿 Y = 朝向旋转轴</li>
+      </ul>
+      <p class="hint">快捷键：<kbd>空格</kbd> 播放/暂停　<kbd>←</kbd><kbd>→</kbd> 逐帧　拖动时间轴任意位置即暂停观察。</p>
+    </section>
+  </aside>
+</div>
+
+<script src="vendor/babylon.min.js"></script>
+<script src="js/sign-data.js"></script>
+<script src="js/hand-rig.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
