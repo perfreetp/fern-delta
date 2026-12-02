@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>手语手势重叠判定实验室 · Konva 交互科普展项</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A4%9F%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🤟</div>
+        <div class="brand-text">
+          <h1>手语手势交互实验室
+            <span class="title-tag">Konva · 重叠覆盖判定</span>
+          </h1>
+          <p>位置覆盖 × 手势类型 × 区域层级 —— 观察重叠触发区中“唯一生效区域”如何切换</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-demo" class="btn btn-primary" type="button" data-testid="btn-demo">
+          <span class="btn-ico">▶</span><span class="btn-label">自动巡览</span>
+        </button>
+        <button id="btn-reset-counts" class="btn" type="button" data-testid="btn-reset-counts">重置计数</button>
+        <button id="btn-reset-layout" class="btn" type="button" data-testid="btn-reset-layout">恢复三对照区</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="stage-card" aria-label="手势触发区画布">
+        <div class="stage-toolbar">
+          <div class="toolbar-title">
+            <span class="live-dot" aria-hidden="true"></span>
+            交互画布 <span class="toolbar-sub">逻辑坐标 1000 × 640</span>
+          </div>
+          <div class="toolbar-hint">
+            移动鼠标 / 手指驱动手部标记 ｜ 拖拽圆区移动 ｜ 拖拽边缘圆点改大小
+          </div>
+        </div>
+
+        <div class="stage-frame">
+          <div id="stage-wrap" data-testid="stage-wrap" aria-label="Konva 手语触发区舞台">
+            <div class="demo-badge" id="demo-badge" hidden><span class="pulse-dot"></span>自动巡览进行中</div>
+          </div>
+        </div>
+
+        <ol class="guide-steps" id="guide-steps">
+          <li data-step="0">
+            <span class="step-num">1</span>
+            <span class="step-body">选择手势<b class="gc-cyan">「你好 👋」</b>，把标记移进 <b class="gc-cyan">A 你好区</b></span>
+          </li>
+          <li data-step="1">
+            <span class="step-num">2</span>
+            <span class="step-body">移到<b>中央三重重叠点</b>，切换 <b class="gc-amber">「谢谢 ✋」</b>，看生效区从 A 切到 B</span>
+          </li>
+          <li data-step="2">
+            <span class="step-num">3</span>
+            <span class="step-body">进入 <b class="gc-amber">B 谢谢区</b>，再返回重叠点，切换 <b class="gc-pink">「爱 🤟」</b></span>
+          </li>
+          <li data-step="3">
+            <span class="step-num">4</span>
+            <span class="step-body">进入 <b class="gc-pink">C 爱区</b>，观察计数、层级与距离读数实时变化</span>
+          </li>
+        </ol>
+      </section>
+
+      <aside class="panel">
+        <section class="card">
+          <h2 class="card-h"><span class="h-num">1</span>选择当前手势<span class="h-sub">简化识别 · 类型选择</span></h2>
+          <div class="gesture-grid" id="gesture-selector" role="group" aria-label="手势类型选择"></div>
+          <p class="note">手势识别在此简化为<b>手动选择类型</b>；但触发判定始终要求<b>位置在触发区内</b>与<b>手势类型匹配</b>同时成立（快捷键 1–4，空格启停巡览）。</p>
+        </section>
+
+        <section class="card active-card" id="active-card">
+          <h2 class="card-h"><span class="h-num">2</span>当前生效区域</h2>
+          <div class="active-readout" data-testid="active-readout">
+            <div class="active-zone">
+              <span class="active-dot" id="active-dot"></span>
+              <span id="active-name" data-testid="active-name">初始化中…</span>
+            </div>
+            <div class="active-meta" id="active-meta"></div>
+            <div class="active-reason" id="active-reason">正在加载 Konva 画布…</div>
+          </div>
+          <div class="rule-box">
+            <b>重叠裁决规则</b>
+            <p>① 位置覆盖：手部点落在哪些圆内 → 候选集；② 手势匹配度：完全一致 100%，同手形族 50%，其余 8%；③ 同匹配度时<b>区域层级高者生效</b>，再平则距中心更近者。计数只在「区内 + 类型完全一致」的<u>进入上升沿</u> +1，重叠中唯一生效区由裁决给出。</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-h"><span class="h-num">3</span>各触发区实时读数
+            <button id="btn-add-zone" class="btn btn-small" type="button" data-testid="btn-add-zone">＋ 新增区</button>
+          </h2>
+          <div class="zone-list" id="zone-list" data-testid="zone-list"></div>
+        </section>
+
+        <section class="card">
+          <h2 class="card-h"><span class="h-num">4</span>判定事件流</h2>
+          <ul class="event-log" id="event-log" data-testid="event-log" aria-live="polite"></ul>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="foot">
+      展项原理：每个触发区绑定一个手语手势；手部标记的<b>位置</b>与当前手势<b>类型</b>共同决定触发；重叠覆盖处按「手势匹配度 → 区域层级 → 中心距离」裁决唯一生效区。拖动区域、拖动边缘手柄缩放后，覆盖关系、距离读数与判定结果即时重算。
+    </footer>
+  </div>
+
+  <script src="vendor/konva.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
