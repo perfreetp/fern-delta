@@ -1,0 +1,284 @@
+/* ===== 设计令牌 ===== */
+:root {
+  --bg: #eef2f7;
+  --bg-grad: linear-gradient(180deg, #eef2f7 0%, #e7ecf3 100%);
+  --panel: #ffffff;
+  --panel-2: #f8fafc;
+  --header-bg: #eef3f9;
+  --frozen-bg: #fbfcfe;
+  --frozen-header-bg: #e9f0f8;
+  --border: #dde4ee;
+  --border-strong: #c7d1e0;
+  --text: #1c2533;
+  --text-2: #46536a;
+  --muted: #7c879a;
+  --accent: #2266e0;
+  --accent-strong: #1a56c4;
+  --accent-soft: rgba(34, 102, 224, 0.10);
+  --accent-soft-2: rgba(34, 102, 224, 0.16);
+  --selection: rgba(34, 102, 224, 0.13);
+  --selection-strong: rgba(34, 102, 224, 0.22);
+  --hover: #f2f7ff;
+  --row-stripe: #fafbfd;
+  --danger: #d33;
+  --danger-soft: rgba(211, 51, 51, 0.10);
+  --success: #15935a;
+  --success-soft: rgba(21, 147, 90, 0.12);
+  --warning: #b96b09;
+  --warning-soft: rgba(185, 107, 9, 0.12);
+  --shadow-pop: 0 12px 32px rgba(20, 38, 70, 0.16), 0 2px 8px rgba(20, 38, 70, 0.10);
+  --shadow-drawer: -12px 0 40px rgba(16, 32, 60, 0.18);
+  --radius: 10px;
+  --radius-sm: 7px;
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Code", "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d121b;
+    --bg-grad: linear-gradient(180deg, #0d121b 0%, #0a0e15 100%);
+    --panel: #151c29;
+    --panel-2: #1a2333;
+    --header-bg: #182234;
+    --frozen-bg: #141c2b;
+    --frozen-header-bg: #1b2740;
+    --border: #283349;
+    --border-strong: #3a4863;
+    --text: #e7edf7;
+    --text-2: #b6c2d6;
+    --muted: #8594ad;
+    --accent: #5b93ff;
+    --accent-strong: #7aa8ff;
+    --accent-soft: rgba(91, 147, 255, 0.14);
+    --accent-soft-2: rgba(91, 147, 255, 0.22);
+    --selection: rgba(91, 147, 255, 0.18);
+    --selection-strong: rgba(91, 147, 255, 0.30);
+    --hover: #1c2740;
+    --row-stripe: #172030;
+    --danger: #ff6b6b;
+    --danger-soft: rgba(255, 107, 107, 0.14);
+    --success: #34d399;
+    --success-soft: rgba(52, 211, 153, 0.14);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.14);
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4);
+    --shadow-drawer: -12px 0 40px rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+}
+
+/* ===== 重置 ===== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: var(--font);
+  font-size: 13.5px;
+  color: var(--text);
+  background: var(--bg);
+  background-image: var(--bg-grad);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+::selection {
+  background: var(--accent-soft-2);
+}
+
+/* ===== 细滚动条（网格与侧栏） ===== */
+.scroll-surface {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.scroll-surface::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+.scroll-surface::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scroll-surface::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.scroll-surface::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.scroll-surface::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ===== 通用控件 ===== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text-2);
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.05s ease;
+  user-select: none;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.42;
+}
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #fff;
+}
+.btn.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+}
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+}
+.btn.icon-only {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+.btn.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
+}
+.btn svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.field {
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  padding: 0 10px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  min-width: 0;
+}
+.field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.field::placeholder {
+  color: var(--muted);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip.borrowing {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.chip.returned {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.chip.overdue {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* ===== 动画 ===== */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes slide-in-right {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes toast-in {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.spinner {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  animation: spin 0.8s linear infinite;
+}
+
+/* 数字等宽 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* 尊重减少动态偏好 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

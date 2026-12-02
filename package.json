@@ -1,0 +1,23 @@
+{
+  "name": "pathology-slice-ledger",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "病理科切片借阅台账 —— 可编辑虚拟滚动表格 (SvelteKit)",
+  "scripts": {
+    "dev": "vite dev --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "smoke": "node scripts/smoke.mjs",
+    "e2e": "node scripts/e2e-check.mjs",
+    "e2e:io": "node scripts/e2e-io.mjs"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-static": "^3.0.8",
+    "@sveltejs/kit": "^2.20.6",
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "puppeteer-core": "^23.11.1",
+    "svelte": "^5.38.10",
+    "vite": "^6.3.5"
+  }
+}
