@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>抗体–病毒表位结合模型 · Babylon.js</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <canvas id="renderCanvas" touch-action="none"></canvas>
+
+  <div id="vignette" aria-hidden="true"></div>
+
+  <!-- 3D-projected epitope name chips (positioned by the scene) -->
+  <div id="ep-labels" aria-hidden="true"></div>
+
+  <!-- Live force readout attached to the antibody -->
+  <div id="force-label" class="force-label" hidden>
+    <div class="fl-top">
+      <span class="fl-dot" id="fl-dot"></span>
+      <span class="fl-ep" id="fl-ep">未对齐</span>
+    </div>
+    <div class="fl-value">
+      <span id="fl-num">0.0</span><span class="fl-unit">结合力</span>
+    </div>
+    <div class="fl-bar"><i id="fl-bar"></i></div>
+    <div class="fl-meta">
+      <span>接触面积 <b id="fl-area">0%</b></span>
+      <span>形状匹配 <b id="fl-shape">0%</b></span>
+    </div>
+  </div>
+
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" width="34" height="34">
+          <path d="M24 44 V26 M24 26 L12 10 M24 26 L36 10" fill="none" stroke="#ffc24b" stroke-width="4.5" stroke-linecap="round"/>
+          <circle cx="12" cy="9" r="4.2" fill="#ff4d8d"/>
+          <circle cx="36" cy="9" r="4.2" fill="#ff4d8d"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>抗体–病毒表位结合模型</h1>
+        <p>Babylon.js 实时 3D · 接触面积 + 形状匹配 → 结合力</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="btn-view" class="btn btn-ghost" type="button">复位视角</button>
+      <button id="btn-reset" class="btn btn-primary" type="button">重置实验</button>
+    </div>
+  </header>
+
+  <!-- Epitope library / scoreboard -->
+  <aside class="panel ep-panel" aria-label="表位库">
+    <div class="panel-head">
+      <h2>预置表位</h2>
+      <span class="panel-sub">逐个试出最强匹配</span>
+    </div>
+    <div id="ep-cards" class="ep-cards"></div>
+    <div class="panel-foot">
+      <p>点击卡片上的 <b>突变</b> 可改变该表位形状；原匹配点的结合力会立即下降。</p>
+    </div>
+  </aside>
+
+  <!-- Lift / approach distance control -->
+  <div class="distance panel" aria-label="抗体与病毒距离">
+    <div class="dp-title">
+      <span>接近距离</span>
+      <span id="lift-state" class="dp-state">接触</span>
+    </div>
+    <div class="dp-row">
+      <span class="dp-end">贴近</span>
+      <input id="lift" type="range" min="0" max="100" value="0" step="1" aria-label="抗体拉开距离" />
+      <span class="dp-end">拉开</span>
+    </div>
+    <div class="dp-btns">
+      <button id="lift-plus" class="btn btn-small" type="button">＋ 贴近</button>
+      <button id="lift-minus" class="btn btn-small" type="button">－ 拉开</button>
+    </div>
+  </div>
+
+  <!-- Selection / force-transmission card -->
+  <aside id="sel-card" class="panel sel-card" hidden aria-live="polite">
+    <div class="panel-head">
+      <h2>力传导路径</h2>
+      <button id="sel-close" class="icon-btn" type="button" aria-label="关闭">×</button>
+    </div>
+    <div id="sel-body" class="sel-body"></div>
+  </aside>
+
+  <!-- Hint pill -->
+  <div class="hint-pill" id="hint-pill">
+    <span class="hint-key">拖动</span> 金色抗体到病毒表面
+    <span class="hint-sep">·</span>
+    <span class="hint-key">滚轮</span> 旋转 / 缩放视角
+    <span class="hint-sep">·</span>
+    <span class="hint-key">点击</span> 已结合的抗体查看力传导
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <div>正在加载 3D 模型…</div>
+  </div>
+  <div id="error-box" class="error-box" hidden></div>
+
+  <!-- Babylon.js (vendored locally so the page works offline / from file://) -->
+  <script src="vendor/babylon.min.js"></script>
+  <script src="js/model.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/builder.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

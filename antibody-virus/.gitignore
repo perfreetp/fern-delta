@@ -1,0 +1,4 @@
+tools/.chrome-profile*
+tools/shots/
+node_modules/
+*.log
