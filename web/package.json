@@ -1,0 +1,19 @@
+{
+  "name": "museum-guide-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173"
+  },
+  "dependencies": {
+    "solid-js": "^1.9.20"
+  },
+  "devDependencies": {
+    "vite": "^6.4.6",
+    "vite-plugin-pwa": "^0.21.2",
+    "vite-plugin-solid": "^2.11.17"
+  }
+}

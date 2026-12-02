@@ -1,0 +1,25 @@
+{
+  "name": "museum-guide-offline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "离线展厅讲解内容管理：SolidJS + Workbox + IndexedDB + Node/SQLite，讲解员/审核员双角色",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c \"#38bdf8,#f472b6\" \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:server": "node --watch server/src/index.js",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "start": "node server/src/index.js",
+    "db:reset": "node server/src/reset.js",
+    "smoke:api": "node scripts/smoke-api.mjs"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

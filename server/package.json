@@ -1,0 +1,14 @@
+{
+  "name": "museum-guide-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "展厅讲解后端：Node 内置 node:sqlite，零第三方运行时依赖",
+  "scripts": {
+    "start": "node src/index.js",
+    "reset": "node src/reset.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

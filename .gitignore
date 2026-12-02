@@ -16,3 +16,17 @@ node_modules/
 __pycache__/
 .venv/
 venv/
+
+# build output
+web/dist/
+web/dev-dist/
+
+# local sqlite database
+server/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# logs
+*.log
+npm-debug.log*

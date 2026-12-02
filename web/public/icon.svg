@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <!-- 博物馆柱廊 -->
+  <g fill="#ffffff">
+    <path d="M256 96 L420 176 H92 Z"/>
+    <rect x="112" y="188" width="288" height="18" rx="4"/>
+    <rect x="128" y="214" width="34" height="176" rx="6"/>
+    <rect x="196" y="214" width="34" height="176" rx="6"/>
+    <rect x="282" y="214" width="34" height="176" rx="6"/>
+    <rect x="350" y="214" width="34" height="176" rx="6"/>
+    <rect x="104" y="398" width="304" height="26" rx="6"/>
+    <rect x="88" y="432" width="336" height="26" rx="8"/>
+  </g>
+  <!-- 定位点 + 声波，寓意“点位讲解” -->
+  <g>
+    <path d="M256 250 c-26 0 -46 20 -46 45 c0 33 46 78 46 78 s46 -45 46 -78 c0 -25 -20 -45 -46 -45 z" fill="#fbbf24"/>
+    <circle cx="256" cy="295" r="17" fill="#1d4ed8"/>
+  </g>
+</svg>
