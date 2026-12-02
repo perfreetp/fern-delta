@@ -1,0 +1,107 @@
+{
+  "steps": [
+    {
+      "name": "boot",
+      "ok": true
+    },
+    {
+      "name": "initial",
+      "state": {
+        "mode": "single",
+        "ds": "hr",
+        "threshold": 0.3,
+        "smooth": false,
+        "sigmaNm": 0.45,
+        "userTouched": false,
+        "introDone": true,
+        "introCancel": false
+      },
+      "maps": 1,
+      "vpScale": 38.29909090909091,
+      "fitScale": 38.29909090909091,
+      "hud": "高分辨率密度图HR · 合成约 3.5 Å · 体素 0.10 nm",
+      "hint": "开场演示：阈值正从低到高扫描，密度团块将逐渐显出抗体 Y 形轮廓",
+      "zoom": "100%"
+    },
+    {
+      "name": "thr-high",
+      "t": 0.52,
+      "area": 24,
+      "comps": 3,
+      "stats": "高分辨率密度图HR · 合成约 3.5 Å | 0.52阈值 t | 24面积 nm² | 43周长 nm | 2噪声岛 | 0.24边缘梯度 | 0.10体素 nm | 边缘锐度"
+    },
+    {
+      "name": "click-point",
+      "x": 812.645,
+      "y": 165.7568181818182,
+      "wx": 18.5,
+      "wy": 3.5
+    },
+    {
+      "name": "skeleton",
+      "active": true,
+      "markers": 6,
+      "mainPaths": 2,
+      "hint": "骨架线与 6 个 CDR 位点已生成 — 点击「平滑密度场」观察边缘圆化与位置偏移",
+      "step2Done": true
+    },
+    {
+      "name": "smooth",
+      "smooth": true,
+      "offMax": "0.41",
+      "offA": "≈ 4.1 Å",
+      "detail": "高分辨率最大 0.41 nm（4.1 Å）· 平均 0.33 nm | 左臂 均值 0.29 nm　右臂 均值 0.38 nm　",
+      "repMax": 0.4072935059634536,
+      "step3Done": true
+    },
+    {
+      "name": "smooth-sigma075",
+      "sigma": 0.75,
+      "offMax": "0.30",
+      "repMax": 0.2983896107961233
+    },
+    {
+      "name": "lr-skeleton",
+      "ds": "lr",
+      "active": true,
+      "offMax": "0.27",
+      "detail": "低分辨率最大 0.27 nm（2.7 Å）· 平均 0.23 nm | 左臂 均值 0.23 nm　右臂 均值 0.23 nm　"
+    },
+    {
+      "name": "compare",
+      "mode": "compare",
+      "maps": 2,
+      "worldW": 58,
+      "chips": [
+        true,
+        true
+      ]
+    },
+    {
+      "name": "compare-skel",
+      "active": [
+        true,
+        true
+      ],
+      "detail": "高分辨率最大 0.30 nm（3.0 Å）· 平均 0.19 nm | 左臂 均值 0.25 nm　右臂 均值 0.14 nm　 | 低分辨率最大 0.27 nm（2.7 Å）· 平均 0.23 nm | 左臂 均值 0.23 nm　右臂 均值 0.23 nm　"
+    },
+    {
+      "name": "zoom",
+      "scale": 57.877925313024875,
+      "badge": "300%"
+    },
+    {
+      "name": "pan",
+      "vpX": -1252.459834077721,
+      "vpY": -103.65717844327372
+    }
+  ],
+  "errors": [],
+  "logs": [
+    "[console.warn] [.WebGL-0x43ec003e8400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+    "[console.warn] [.WebGL-0x43ec003e8400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+    "[console.warn] [.WebGL-0x43ec003e8400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+    "[console.warn] [.WebGL-0x43ec003e8400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+  ],
+  "errorLogs": []
+}

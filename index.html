@@ -1,0 +1,1117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 42V26M24 26L12 10M24 26L36 10' stroke='%2346e6ff' stroke-width='4.2' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='12' cy='9' r='4.6' fill='%23ff4d8d'/%3E%3Ccircle cx='36' cy='9' r='4.6' fill='%23ff4d8d'/%3E%3Ccircle cx='24' cy='42' r='3.6' fill='%2346e6ff'/%3E%3C/svg%3E">
+<title>冷冻电镜密度图 · 抗体轮廓重建交互演示</title>
+<style>
+  :root{
+    --bg:#05070f; --panel:#0c1326; --panel2:#111a33;
+    --line:rgba(116,164,255,.16); --line-strong:rgba(116,164,255,.30);
+    --fg:#e3edff; --muted:#8497bd; --faint:#5d6f96;
+    --cyan:#46e6ff; --cyan-soft:#8ff4ff; --gold:#ffd166; --pink:#ff4d8d;
+    --green:#4ade80; --orange:#ff9f43;
+    --shadow:0 18px 50px rgba(0,0,0,.45);
+    --font:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Segoe UI",system-ui,-apple-system,sans-serif;
+    --mono:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--fg); font-family:var(--font);
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+  }
+  button{font-family:inherit; color:inherit; cursor:pointer}
+  ::selection{background:rgba(70,230,255,.28)}
+
+  #app{position:fixed; inset:0; display:flex; flex-direction:column; background:
+    radial-gradient(1100px 600px at 15% -10%, rgba(38,84,160,.22), transparent 60%),
+    radial-gradient(900px 500px at 110% 110%, rgba(255,77,141,.08), transparent 55%), var(--bg);}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{flex:none; height:64px; display:flex; align-items:center; gap:16px; padding:0 18px;
+    background:linear-gradient(180deg,rgba(10,16,32,.95),rgba(10,16,32,.78));
+    border-bottom:1px solid var(--line); backdrop-filter:blur(10px); z-index:10;}
+  .brand{display:flex; align-items:center; gap:12px; min-width:0}
+  .brand svg{flex:none; width:38px; height:38px; filter:drop-shadow(0 0 8px rgba(70,230,255,.45))}
+  .brand h1{margin:0; font-size:17px; letter-spacing:.5px; white-space:nowrap;
+    background:linear-gradient(90deg,#eaf4ff,#8fd8ff); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .brand p{margin:2px 0 0; font-size:11px; color:var(--faint); letter-spacing:.4px; white-space:nowrap}
+  .top-spacer{flex:1}
+  .seg{display:flex; background:rgba(8,13,28,.8); border:1px solid var(--line); border-radius:11px; padding:3px; gap:3px}
+  .seg button{border:0; background:transparent; border-radius:8px; padding:7px 13px; font-size:13px; color:var(--muted);
+    display:flex; flex-direction:column; align-items:center; line-height:1.25; transition:all .18s ease; white-space:nowrap}
+  .seg button small{font-size:10px; opacity:.75; font-family:var(--mono)}
+  .seg button:hover{color:var(--fg)}
+  .seg button.active{background:linear-gradient(180deg,rgba(70,230,255,.22),rgba(70,230,255,.10));
+    color:var(--cyan-soft); box-shadow:inset 0 0 0 1px rgba(70,230,255,.45), 0 0 14px rgba(70,230,255,.12)}
+  .top-actions{display:flex; gap:8px}
+  .btn{border:1px solid var(--line-strong); background:rgba(18,27,52,.8); border-radius:10px; padding:9px 14px;
+    font-size:13px; color:var(--fg); transition:all .18s ease; display:inline-flex; align-items:center; gap:7px; white-space:nowrap}
+  .btn:hover{border-color:rgba(70,230,255,.55); color:var(--cyan-soft); transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.active{background:linear-gradient(180deg,rgba(70,230,255,.25),rgba(70,230,255,.10));
+    border-color:var(--cyan); color:#d9fbff; box-shadow:0 0 18px rgba(70,230,255,.20)}
+  .btn.primary{width:100%; justify-content:center; font-size:14px; font-weight:700; letter-spacing:1px;
+    padding:12px 14px; border-radius:12px; color:#04121a;
+    background:linear-gradient(180deg,#7df2ff,#2fd0ec); border:1px solid #9ff7ff;
+    box-shadow:0 6px 22px rgba(47,208,236,.28)}
+  .btn.primary:hover{filter:brightness(1.07); color:#04121a; transform:translateY(-1px)}
+  .btn.primary.active{background:linear-gradient(180deg,#ffd98a,#ffb347); border-color:#ffe3b0; color:#241503;
+    box-shadow:0 6px 22px rgba(255,179,71,.30)}
+  .btn svg{width:15px; height:15px}
+
+  /* ---------- 工作区 ---------- */
+  .workspace{flex:1; min-height:0; display:flex; gap:0; padding:14px 14px 14px 14px}
+  .stage-wrap{flex:1; min-width:0; position:relative; border-radius:18px; overflow:hidden;
+    border:1px solid var(--line); box-shadow:var(--shadow);
+    background:
+      radial-gradient(1000px 620px at 28% 18%, #0e1c3c 0%, #080e1f 58%, #05080f 100%);}
+  #canvasHost{position:absolute; inset:0}
+  #canvasHost canvas{display:block}
+
+  .hud-pill{position:absolute; top:14px; left:14px; z-index:5; pointer-events:none;
+    background:rgba(8,14,30,.78); border:1px solid var(--line); border-radius:10px; padding:7px 12px;
+    font-size:12px; color:#bcd2f5; backdrop-filter:blur(8px); max-width:60%}
+  .hud-pill b{color:var(--cyan-soft); font-weight:700}
+  .hud-pill .mono{font-family:var(--mono); color:var(--faint); font-size:11px; margin-left:6px}
+  .panel-chip{position:absolute; top:54px; z-index:5; pointer-events:none; font-size:12px; font-weight:700;
+    padding:5px 11px; border-radius:999px; backdrop-filter:blur(8px); letter-spacing:.5px}
+  #chipHR{left:14px; color:#9ff0ff; background:rgba(20,80,110,.55); border:1px solid rgba(70,230,255,.4)}
+  #chipLR{right:14px; color:#ffd9a8; background:rgba(110,70,20,.5); border:1px solid rgba(255,179,71,.4)}
+
+  .hint-pill{position:absolute; left:50%; bottom:20px; transform:translateX(-50%); z-index:6;
+    max-width:min(72%,640px); display:flex; align-items:center; gap:9px;
+    background:rgba(8,14,30,.85); border:1px solid rgba(94,200,255,.28); border-radius:999px;
+    padding:10px 18px; font-size:13px; line-height:1.45; color:#cfe6ff; text-align:center;
+    backdrop-filter:blur(10px); box-shadow:0 8px 30px rgba(0,0,0,.4); pointer-events:none; transition:border-color .3s, color .3s}
+  .hint-pill .dot{flex:none; width:9px; height:9px; border-radius:50%; background:var(--cyan);
+    box-shadow:0 0 0 0 rgba(70,230,255,.6); animation:pulseDot 1.8s infinite}
+  .hint-pill.ok{border-color:rgba(255,209,102,.45); color:#ffe9bd}
+  .hint-pill.ok .dot{background:var(--gold); box-shadow:0 0 0 0 rgba(255,209,102,.6)}
+  .hint-pill.hot{border-color:rgba(255,77,141,.5); color:#ffd3e2}
+  .hint-pill.hot .dot{background:var(--pink); box-shadow:0 0 0 0 rgba(255,77,141,.6)}
+  @keyframes pulseDot{0%{box-shadow:0 0 0 0 rgba(70,230,255,.55)}70%{box-shadow:0 0 0 10px rgba(70,230,255,0)}100%{box-shadow:0 0 0 0 rgba(70,230,255,0)}}
+
+  .zoom-badge{position:absolute; right:16px; bottom:16px; z-index:5; pointer-events:none;
+    font-family:var(--mono); font-size:12px; color:#b9cdf0; background:rgba(8,14,30,.72);
+    border:1px solid var(--line); border-radius:8px; padding:5px 10px}
+  .scale-wrap{position:absolute; left:18px; bottom:16px; z-index:5; pointer-events:none; color:#cdddf8}
+  .scale-label{font-family:var(--mono); font-size:11px; margin-bottom:4px; text-align:center}
+  .scale-bar{height:4px; background:#d7e6ff; border-radius:2px; position:relative; min-width:30px;
+    box-shadow:0 0 6px rgba(215,230,255,.4)}
+  .scale-bar::before,.scale-bar::after{content:""; position:absolute; top:-4px; width:2px; height:12px; background:#d7e6ff; border-radius:1px}
+  .scale-bar::before{left:0} .scale-bar::after{right:0}
+  .op-hint{position:absolute; left:18px; bottom:52px; z-index:5; pointer-events:none;
+    font-size:11.5px; color:var(--faint); letter-spacing:.3px}
+
+  .loading{position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; gap:16px;
+    align-items:center; justify-content:center; background:#070b16; color:var(--muted); font-size:14px;
+    transition:opacity .55s ease}
+  .loading.done{opacity:0; pointer-events:none}
+  .spinner{width:42px; height:42px; border-radius:50%; border:3px solid rgba(70,230,255,.15);
+    border-top-color:var(--cyan); animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ---------- 右侧面板 ---------- */
+  .panel{flex:none; width:352px; margin-left:14px; display:flex; flex-direction:column; gap:12px;
+    overflow-y:auto; padding-right:2px; scrollbar-width:thin; scrollbar-color:#26365c transparent}
+  .panel::-webkit-scrollbar{width:8px}
+  .panel::-webkit-scrollbar-thumb{background:#22315a; border-radius:4px}
+  .card{background:linear-gradient(180deg,rgba(20,29,52,.85),rgba(12,18,36,.85));
+    border:1px solid var(--line); border-radius:15px; padding:15px 16px; backdrop-filter:blur(8px)}
+  .card h2{margin:0 0 12px; font-size:13px; font-weight:700; letter-spacing:1.2px; color:#cfe0ff;
+    display:flex; align-items:center; gap:8px}
+  .card h2::before{content:""; width:4px; height:14px; border-radius:2px; background:linear-gradient(180deg,var(--cyan),#2b7fd6);
+    box-shadow:0 0 8px rgba(70,230,255,.6)}
+
+  /* 步骤 */
+  .steps{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:0}
+  .step{display:flex; gap:11px; align-items:flex-start; position:relative; padding-bottom:14px}
+  .step:last-child{padding-bottom:0}
+  .step .num{flex:none; width:24px; height:24px; border-radius:50%; display:grid; place-items:center;
+    font-size:12px; font-weight:800; font-family:var(--mono); background:#16224a; color:var(--muted);
+    border:1px solid var(--line-strong); transition:all .3s; z-index:1}
+  .step:not(:last-child)::after{content:""; position:absolute; left:11.5px; top:26px; bottom:2px; width:2px;
+    background:linear-gradient(180deg,var(--line-strong),rgba(116,164,255,.06))}
+  .step .txt{font-size:12.5px; color:var(--faint); line-height:1.5; padding-top:2px; transition:color .3s}
+  .step .txt b{display:block; font-size:13px; color:var(--muted); font-weight:700; transition:color .3s}
+  .step.active .num{background:rgba(70,230,255,.16); border-color:var(--cyan); color:var(--cyan-soft);
+    box-shadow:0 0 12px rgba(70,230,255,.35)}
+  .step.active .txt{color:#9db4dd} .step.active .txt b{color:var(--fg)}
+  .step.done .num{background:linear-gradient(180deg,#3ddc97,#1faa6b); border-color:#5cf0b0; color:#04150d}
+  .step.done .txt{color:#8fd8b4} .step.done .txt b{color:#b9f5d8}
+
+  /* 滑块 */
+  .ctrl-row{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:10px}
+  .ctrl-row label{font-size:13px; color:#c6d6f5}
+  .ctrl-row .val{font-family:var(--mono); font-size:20px; font-weight:700; color:var(--cyan-soft);
+    text-shadow:0 0 14px rgba(70,230,255,.4); font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:3px; outline:none;
+    background:linear-gradient(90deg,var(--cyan) 30%,#1c2942 30%); cursor:pointer; margin:4px 0}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; width:20px; height:20px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#ffffff,#8ff4ff 45%,#19b8d8); border:2px solid #dffbff;
+    box-shadow:0 0 0 4px rgba(70,230,255,.15), 0 3px 10px rgba(0,0,0,.5); transition:transform .12s}
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12)}
+  input[type=range]::-moz-range-thumb{width:18px; height:18px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fff,#8ff4ff 45%,#19b8d8); border:2px solid #dffbff;
+    box-shadow:0 0 0 4px rgba(70,230,255,.15)}
+  input[type=range]:disabled{opacity:.4}
+  .range-ends{display:flex; justify-content:space-between; font-size:11px; color:var(--faint); margin-top:2px}
+  .presets{display:flex; gap:7px; margin-top:12px}
+  .presets button{flex:1; border:1px solid var(--line); background:rgba(14,22,44,.8); border-radius:9px;
+    padding:7px 4px; font-size:11.5px; color:var(--muted); transition:all .15s; line-height:1.3}
+  .presets button small{display:block; font-family:var(--mono); font-size:10px; color:var(--faint)}
+  .presets button:hover{border-color:var(--cyan); color:var(--cyan-soft)}
+
+  .sigma-row{display:flex; align-items:center; gap:10px; margin:14px 0 4px}
+  .sigma-row label{font-size:12px; color:var(--muted); white-space:nowrap}
+  .sigma-row input[type=range]{flex:1; margin:0; height:5px}
+  .sigma-row .sval{font-family:var(--mono); font-size:12px; color:var(--gold); width:52px; text-align:right; font-variant-numeric:tabular-nums}
+
+  /* 偏移读数 */
+  .readout{margin-top:14px; border-top:1px dashed var(--line-strong); padding-top:12px}
+  .readout-title{font-size:12px; color:var(--muted); letter-spacing:.6px; margin-bottom:8px; display:flex; justify-content:space-between}
+  .readout-main{display:flex; align-items:baseline; gap:8px}
+  #offMax{font-family:var(--mono); font-size:38px; font-weight:800; line-height:1; color:var(--pink);
+    text-shadow:0 0 22px rgba(255,77,141,.45); font-variant-numeric:tabular-nums; min-width:96px}
+  #offMax.zero{color:var(--gold); text-shadow:0 0 22px rgba(255,209,102,.4)}
+  .readout-main .unit{font-size:14px; color:var(--muted)}
+  #offA{margin-left:auto; font-family:var(--mono); font-size:12px; color:var(--faint); text-align:right}
+  #offDetail{margin-top:10px; font-size:12px; color:var(--muted); line-height:1.6; display:flex; flex-direction:column; gap:6px}
+  .ro-map{background:rgba(8,14,30,.55); border:1px solid var(--line); border-radius:10px; padding:8px 10px}
+  .ro-map b{color:#dce9ff; font-size:12.5px; margin-right:8px}
+  .ro-map span{font-family:var(--mono); font-size:11.5px; color:#ffc2d8}
+  .ro-arms{margin-top:3px; font-size:11.5px; color:var(--faint)}
+  .note{font-size:11px; color:var(--faint); line-height:1.5; margin-top:8px}
+
+  /* 统计 */
+  .stat-block + .stat-block{margin-top:14px; padding-top:12px; border-top:1px dashed var(--line)}
+  .stat-head{display:flex; align-items:baseline; gap:8px; margin-bottom:9px; flex-wrap:wrap}
+  .stat-name{font-size:13px; font-weight:700; color:#dce9ff}
+  .stat-tag{font-family:var(--mono); font-size:10.5px; color:var(--faint)}
+  .stat-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:7px}
+  .stat-cell{background:rgba(8,14,30,.5); border:1px solid var(--line); border-radius:9px; padding:7px 6px; text-align:center}
+  .stat-cell b{display:block; font-family:var(--mono); font-size:15px; color:var(--cyan-soft); font-variant-numeric:tabular-nums}
+  .stat-cell span{font-size:10.5px; color:var(--faint)}
+  .clarity{display:flex; align-items:center; gap:9px; margin-top:9px}
+  .clarity-bar{flex:1; height:6px; border-radius:3px; background:#16224a; overflow:hidden}
+  .clarity-bar i{display:block; height:100%; border-radius:3px;
+    background:linear-gradient(90deg,#2b7fd6,#46e6ff); box-shadow:0 0 8px rgba(70,230,255,.5); transition:width .4s}
+  .clarity span{font-family:var(--mono); font-size:10.5px; color:var(--muted); white-space:nowrap}
+
+  /* 图例 */
+  .legend-grid{display:grid; grid-template-columns:1fr 1fr; gap:9px 12px}
+  .legend-item{display:flex; align-items:center; gap:9px; font-size:12px; color:#c2d3f2}
+  .sw{flex:none; width:22px; height:14px; border-radius:4px}
+  .sw.density{background:linear-gradient(135deg,#2a3247 0%,#8b96b3 55%,#e6ecfa 100%); border:1px solid rgba(255,255,255,.15)}
+  .sw.contour{background:var(--cyan); box-shadow:0 0 9px rgba(70,230,255,.8)}
+  .sw.skeleton{background:var(--gold); box-shadow:0 0 9px rgba(255,209,102,.7)}
+  .sw.cdr{width:13px; height:13px; border-radius:50%; background:var(--pink); box-shadow:0 0 9px rgba(255,77,141,.8); margin-left:4px; margin-right:5px}
+  .tips{font-size:11.5px; color:var(--faint); line-height:1.7; margin:0}
+  .tips kbd{font-family:var(--mono); background:#16224a; border:1px solid var(--line-strong); border-radius:5px; padding:1px 6px; font-size:10.5px; color:#bcd2f5}
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width:1080px){
+    .brand p{display:none}
+    .panel{width:320px}
+  }
+  @media (max-width:920px){
+    body{overflow:auto}
+    #app{position:static; min-height:100dvh; height:auto}
+    .topbar{height:auto; flex-wrap:wrap; padding:10px 12px; gap:10px}
+    .workspace{flex-direction:column; padding:10px}
+    .stage-wrap{flex:none; height:58vh; min-height:380px}
+    .panel{width:auto; margin-left:0; overflow:visible; padding-bottom:24px}
+    .op-hint{display:none}
+    .hint-pill{max-width:94%; font-size:12px; bottom:60px; padding:8px 14px}
+    .scale-wrap{bottom:12px}
+    .zoom-badge{bottom:12px; right:12px}
+  }
+  @media (max-width:560px){
+    .brand h1{font-size:15px}
+    .seg button{padding:6px 9px; font-size:12px}
+    .top-actions .btn span.lbl{display:none}
+    .stat-grid{grid-template-columns:repeat(3,1fr)}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <path d="M24 42 V26 M24 26 L12 10 M24 26 L36 10" stroke="#46e6ff" stroke-width="4.2" stroke-linecap="round"/>
+        <circle cx="12" cy="9" r="4.6" fill="#ff4d8d"/>
+        <circle cx="36" cy="9" r="4.6" fill="#ff4d8d"/>
+        <circle cx="24" cy="42" r="3.6" fill="#46e6ff"/>
+        <circle cx="24" cy="26" r="3.2" fill="#ffd166"/>
+      </svg>
+      <div>
+        <h1>冷冻电镜密度图 · 抗体轮廓重建</h1>
+        <p>Cryo-EM Density → Antibody Contour · PixiJS + pixi-viewport 交互演示（合成数据）</p>
+      </div>
+    </div>
+    <div class="top-spacer"></div>
+    <div class="seg" role="tablist" aria-label="密度数据集">
+      <button data-ds="hr" class="active" role="tab" aria-selected="true">高分辨率<small>≈ 3.5 Å</small></button>
+      <button data-ds="lr" role="tab" aria-selected="false">低分辨率<small>≈ 9.0 Å</small></button>
+    </div>
+    <div class="top-actions">
+      <button class="btn" id="compareBtn" title="左右并排对比两组数据（同一阈值）">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>
+        <span class="lbl">双组对比</span>
+      </button>
+      <button class="btn" id="resetViewBtn" title="复位缩放与平移">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+        <span class="lbl">复位视图</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-wrap" id="stageWrap">
+      <div id="canvasHost"></div>
+
+      <div class="hud-pill" id="hudInfo"></div>
+      <div class="panel-chip" id="chipHR" hidden>高分辨率 · 同阈值</div>
+      <div class="panel-chip" id="chipLR" hidden>低分辨率 · 同阈值</div>
+
+      <div class="op-hint">滚轮缩放 · 按住拖动平移 · 点击轮廓内部生成骨架</div>
+      <div class="scale-wrap"><div class="scale-label" id="scaleLabel">2 nm</div><div class="scale-bar" id="scaleBar" style="width:80px"></div></div>
+      <div class="zoom-badge" id="zoomBadge">100%</div>
+      <div class="hint-pill" id="clickHint"><span class="dot"></span><span id="hintText">正在合成密度场…</span></div>
+
+      <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <div>正在生成冷冻电镜密度场…</div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="card">
+        <ol class="steps">
+          <li class="step active" id="step1"><span class="num">1</span><span class="txt"><b>拖动密度阈值</b>低于阈值的密度块消隐，高于阈值的部分连成抗体轮廓</span></li>
+          <li class="step" id="step2"><span class="num">2</span><span class="txt"><b>点击轮廓内部</b>轮廓稳定后点击，自动提取骨架并标注 CDR 位置</span></li>
+          <li class="step" id="step3"><span class="num">3</span><span class="txt"><b>平滑并读偏移</b>平滑使边缘圆化，CDR/表位锚点漂移，读数给出偏移量</span></li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>密度阈值 Threshold</h2>
+        <div class="ctrl-row">
+          <label for="thrSlider">阈值 t（归一化密度）</label>
+          <span class="val" id="thrVal">0.30</span>
+        </div>
+        <input type="range" id="thrSlider" min="0.08" max="0.75" step="0.005" value="0.30" aria-label="密度阈值">
+        <div class="range-ends"><span>低阈：轮廓膨胀 · 噪声多</span><span>高阈：轮廓收缩 · 细节少</span></div>
+        <div class="presets">
+          <button data-thr="0.16">低阈<small>t=0.16</small></button>
+          <button data-thr="0.32">标准<small>t=0.32</small></button>
+          <button data-thr="0.52">高阈<small>t=0.52</small></button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>平滑与锚点偏移</h2>
+        <button class="btn primary" id="smoothBtn" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0"/><path d="M3 16c3-3 6 3 9 0s6 3 9 0"/></svg>
+          <span class="btn-label">平滑密度场</span>
+        </button>
+        <div class="sigma-row">
+          <label for="sigmaRange">平滑强度 σ</label>
+          <input type="range" id="sigmaRange" min="0.15" max="0.90" step="0.05" value="0.45" aria-label="平滑强度（nm）">
+          <span class="sval" id="sigmaVal">0.45 nm</span>
+        </div>
+        <div class="readout">
+          <div class="readout-title"><span>CDR 锚点偏移量</span><span>平滑前 → 平滑后</span></div>
+          <div class="readout-main">
+            <span id="offMax">—</span><span class="unit">nm</span>
+            <span id="offA"></span>
+          </div>
+          <div id="offDetail"><span class="note">点击轮廓生成骨架后，开启平滑即可读取锚点漂移。</span></div>
+          <div class="note">偏移为合成密度场上的几何测量（1 nm = 10 Å），用于演示平滑对定位的影响，非真实实验数据。</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>定量读数</h2>
+        <div id="statsBody"></div>
+      </div>
+
+      <div class="card">
+        <h2>图例与操作</h2>
+        <div class="legend-grid">
+          <div class="legend-item"><span class="sw density"></span>灰度密度块</div>
+          <div class="legend-item"><span class="sw contour"></span>阈值轮廓</div>
+          <div class="legend-item"><span class="sw skeleton"></span>骨架线（主轴）</div>
+          <div class="legend-item"><span class="sw cdr"></span>CDR 位点</div>
+        </div>
+        <p class="tips" style="margin-top:12px">
+          <kbd>滚轮</kbd> 缩放视图（以指针为中心）　<kbd>拖拽</kbd> 平移<br>
+          <kbd>点击</kbd> 轮廓内部生成骨架　<kbd>双组对比</kbd> 同阈值并排比较清晰度
+        </p>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script src="vendor/pixi.min.js"></script>
+<script src="vendor/pixi-viewport.umd.js"></script>
+<script src="sim.js"></script>
+<script>
+(function () {
+  'use strict';
+  var PIXI = window.PIXI;
+  var VPNS = window.pixi_viewport;
+  var Sim = window.CryoSim;
+  var loadingEl = document.getElementById('loading');
+  if (!PIXI || !VPNS || !VPNS.Viewport || !Sim) {
+    loadingEl.innerHTML = '<div style="color:#ff9b9b">依赖库加载失败：请确认 vendor/ 下的 PixiJS、pixi-viewport 与 sim.js 与本页面在同一目录。</div>';
+    return;
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    host: $('canvasHost'), loading: loadingEl,
+    slider: $('thrSlider'), thrVal: $('thrVal'),
+    smoothBtn: $('smoothBtn'), sigmaRange: $('sigmaRange'), sigmaVal: $('sigmaVal'),
+    offMax: $('offMax'), offA: $('offA'), offDetail: $('offDetail'),
+    statsBody: $('statsBody'), hintText: $('hintText'), hintPill: $('clickHint'),
+    zoomBadge: $('zoomBadge'), scaleBar: $('scaleBar'), scaleLabel: $('scaleLabel'),
+    compareBtn: $('compareBtn'), resetBtn: $('resetViewBtn'),
+    chipHR: $('chipHR'), chipLR: $('chipLR'), hudInfo: $('hudInfo'),
+    step1: $('step1'), step2: $('step2'), step3: $('step3')
+  };
+
+  var STATE = { mode: 'single', ds: 'hr', threshold: 0.30, smooth: false, sigmaNm: 0.45, userTouched: false, introDone: false, introCancel: false };
+  var COL = { contour: 0x6ff3ff, skeleton: 0xffd166, skeletonGlow: 0xffb347, cdr: 0xff3d7f, cdrRing: 0xff4d8d, arrow: 0xffb347, arrowHot: 0xff7a59, refRing: 0xffc857 };
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  /* ---------------- Pixi 绘制小工具 ---------------- */
+  function strokePts(g, pts, style, closed) {
+    if (!pts || pts.length < 2) return;
+    g.moveTo(pts[0].x, pts[0].y);
+    for (var i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+    if (closed) g.closePath();
+    g.stroke(style);
+  }
+
+  function drawDashedArrow(g, x1, y1, x2, y2, style) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len = Math.hypot(dx, dy);
+    if (len < 0.05) return;
+    var ux = dx / len, uy = dy / len;
+    var dash = style.dash || 0.22, gap = style.gap || 0.16;
+    var d = 0;
+    g.moveTo(x1, y1);
+    while (d < len) {
+      var e = Math.min(d + dash, len);
+      g.lineTo(x1 + ux * e, y1 + uy * e);
+      d += dash + gap;
+      if (d < len) g.moveTo(x1 + ux * d, y1 + uy * d);
+    }
+    g.stroke({ width: style.width || 0.06, color: style.color, alpha: style.alpha == null ? 0.9 : style.alpha, cap: 'round', join: 'round' });
+    // 箭头头部
+    var ah = Math.min(0.42, len * 0.35);
+    var ang = Math.atan2(dy, dx);
+    var a1 = ang + Math.PI * 0.82, a2 = ang - Math.PI * 0.82;
+    g.moveTo(x2, y2);
+    g.lineTo(x2 + Math.cos(a1) * ah, y2 + Math.sin(a1) * ah);
+    g.moveTo(x2, y2);
+    g.lineTo(x2 + Math.cos(a2) * ah, y2 + Math.sin(a2) * ah);
+    g.stroke({ width: (style.width || 0.06) * 1.2, color: style.color, alpha: style.alpha == null ? 0.95 : style.alpha, cap: 'round', join: 'round' });
+  }
+
+  /* ---------------- 单个密度图视图（一套数据 + 全部图层） ---------------- */
+  function MapView(dsKey, ox, oy) {
+    this.dsKey = dsKey;
+    this.cfg = Sim.DATASETS[dsKey];
+    this.data = Sim.generateDataset(this.cfg);
+    this.ox = ox; this.oy = oy;
+    this.t = STATE.threshold;
+    this.smoothOn = STATE.smooth;
+    this.sigmaNm = STATE.sigmaNm;
+    this.skeletonActive = false;
+    this.refModel = null; this.curModel = null; this.rep = null;
+    this.analysis = null; this.work = this.data.raw;
+    this.pulses = []; this.screenLabels = [];
+    this._refKey = null;
+
+    var self = this;
+    this.root = new PIXI.Container();
+    this.root.position.set(ox, oy);
+
+    this.canvas = document.createElement('canvas');
+    this.canvas.width = this.cfg.nx; this.canvas.height = this.cfg.ny;
+    this.ctx2d = this.canvas.getContext('2d');
+    this.img = this.ctx2d.createImageData(this.cfg.nx, this.cfg.ny);
+
+    this.source = new PIXI.CanvasSource({ resource: this.canvas });
+    this.texture = new PIXI.Texture({ source: this.source });
+    try { this.texture.source.scaleMode = PIXI.ScaleMode.NEAREST; } catch (e) {}
+    this.sprite = new PIXI.Sprite(this.texture);
+    this.sprite.width = Sim.W_NM; this.sprite.height = Sim.H_NM;
+    this.sprite.eventMode = 'none';
+
+    this.frameGfx = new PIXI.Graphics();
+    this.contourGfx = new PIXI.Graphics();
+    this.skelUnder = new PIXI.Graphics();
+    this.skelMain = new PIXI.Graphics();
+    this.fxGfx = new PIXI.Graphics();
+    this.markerLayer = new PIXI.Container();
+    this.labelLayer = new PIXI.Container();
+    this.root.addChild(this.sprite, this.frameGfx, this.contourGfx, this.skelUnder, this.skelMain, this.fxGfx, this.markerLayer, this.labelLayer);
+
+    this.drawFrame();
+    this.recompute();
+  }
+
+  MapView.prototype.drawFrame = function () {
+    var g = this.frameGfx, W = Sim.W_NM, H = Sim.H_NM, B = 1.35;
+    g.clear();
+    g.rect(0, 0, W, H).stroke({ width: 0.07, color: 0x27406b, alpha: 0.85 });
+    var corners = [
+      [{ x: 0.14, y: B }, { x: 0.14, y: 0.14 }, { x: B, y: 0.14 }],
+      [{ x: W - B, y: 0.14 }, { x: W - 0.14, y: 0.14 }, { x: W - 0.14, y: B }],
+      [{ x: 0.14, y: H - B }, { x: 0.14, y: H - 0.14 }, { x: B, y: H - 0.14 }],
+      [{ x: W - B, y: H - 0.14 }, { x: W - 0.14, y: H - 0.14 }, { x: W - 0.14, y: H - B }]
+    ];
+    for (var i = 0; i < corners.length; i++) strokePts(g, corners[i], { width: 0.11, color: 0x4a7bc4, alpha: 0.95, cap: 'round', join: 'round' }, false);
+  };
+
+  MapView.prototype.recompute = function () {
+    var cfg = this.cfg;
+    this.work = this.smoothOn ? Sim.blurFieldNm(this.data.raw, cfg, this.sigmaNm) : this.data.raw;
+    this.analysis = Sim.analyze(this.work, this.data, this.t, this.skeletonActive);
+    this.paintDensity();
+    this.drawContour();
+    if (this.skeletonActive) this.buildSkeletonVisuals();
+  };
+
+  MapView.prototype.paintDensity = function () {
+    Sim.paintDensity(this.work, this.cfg.nx, this.cfg.ny, this.t, this.img);
+    this.ctx2d.putImageData(this.img, 0, 0);
+    try { if (typeof this.source.update === 'function') this.source.update(); } catch (e) {}
+  };
+
+  MapView.prototype.drawContour = function () {
+    var g = this.contourGfx;
+    g.clear();
+    var c = this.analysis.contour;
+    if (!c) return;
+    for (var i = 1; i < c.loops.length; i++) {
+      strokePts(g, c.loops[i].pts, { width: 0.045, color: 0x2fb7d8, alpha: 0.5, cap: 'round', join: 'round' }, true);
+    }
+    var main = c.main;
+    if (main) {
+      var p0 = main.pts[0];
+      g.moveTo(p0.x, p0.y);
+      for (var j = 1; j < main.pts.length; j++) g.lineTo(main.pts[j].x, main.pts[j].y);
+      g.closePath();
+      g.fill({ color: COL.contour, alpha: 0.05 });
+      strokePts(g, main.pts, { width: 0.55, color: 0x2fd8ff, alpha: 0.10, cap: 'round', join: 'round' }, true);
+      strokePts(g, main.pts, { width: 0.24, color: COL.contour, alpha: 0.22, cap: 'round', join: 'round' }, true);
+      strokePts(g, main.pts, { width: 0.10, color: 0x8ff4ff, alpha: 0.95, cap: 'round', join: 'round' }, true);
+      strokePts(g, main.pts, { width: 0.04, color: 0xffffff, alpha: 0.8, cap: 'round', join: 'round' }, true);
+    }
+  };
+
+  MapView.prototype.addScreenLabel = function (text, x, y, px, color, weight) {
+    // fontSize 直接用屏幕像素，再在 tick 中按视图缩放反向补偿，保证任意缩放下文字清晰、大小恒定
+    var t = new PIXI.Text({
+      text: text,
+      style: {
+        fontFamily: '"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Segoe UI",system-ui,sans-serif',
+        fontSize: px, fontWeight: weight || '600', fill: color, letterSpacing: 0.4,
+        stroke: { color: 0x05070f, width: 3.2, join: 'round' }
+      }
+    });
+    t.anchor.set(0.5);
+    t.position.set(x, y);
+    this.labelLayer.addChild(t);
+    this.screenLabels.push({ t: t });
+    return t;
+  };
+
+  MapView.prototype.buildSkeletonVisuals = function () {
+    var a = this.analysis;
+    if (!this._refKey || this._refKey.t !== this.t) {
+      var refA = Sim.analyze(this.data.raw, this.data, this.t, true);
+      this.refModel = refA.model;
+      this._refKey = { t: this.t };
+    }
+    this.curModel = a.model;
+    this.rep = Sim.offsetReport(this.refModel.markers, this.curModel.markers);
+
+    this.skelUnder.clear();
+    this.skelMain.clear();
+    this.fxGfx.clear();
+    var oldMarkers = this.markerLayer.removeChildren();
+    for (var i = 0; i < oldMarkers.length; i++) { try { oldMarkers[i].destroy({ children: true }); } catch (e) {} }
+    this.labelLayer.removeChildren();
+    this.pulses = [];
+    this.screenLabels = [];
+
+    // 全量 ZS 骨架（淡色底纹，保留真实细化的分枝质感）
+    for (var p = 0; p < a.polylines.length; p++) {
+      strokePts(this.skelUnder, a.polylines[p], { width: 0.075, color: COL.skeleton, alpha: 0.28, cap: 'round', join: 'round' }, false);
+    }
+    // BFS 取出的 Y 形主轴（亮色 + 辉光）
+    for (var m = 0; m < this.curModel.mainPaths.length; m++) {
+      var path = this.curModel.mainPaths[m];
+      strokePts(this.skelMain, path, { width: 0.36, color: COL.skeletonGlow, alpha: 0.16, cap: 'round', join: 'round' }, false);
+      strokePts(this.skelMain, path, { width: 0.16, color: COL.skeleton, alpha: 0.96, cap: 'round', join: 'round' }, false);
+      strokePts(this.skelMain, path, { width: 0.05, color: 0xfff6e0, alpha: 0.85, cap: 'round', join: 'round' }, false);
+    }
+
+    this.drawOffsetFx();
+    this.buildMarkersAndLabels();
+  };
+
+  MapView.prototype.drawOffsetFx = function () {
+    var fx = this.fxGfx;
+    if (!STATE.smooth) return;
+    var ref = this.refModel, cur = this.curModel, rep = this.rep;
+    // 原始锚点金色空心环
+    for (var i = 0; i < ref.markers.length; i++) {
+      var r = ref.markers[i];
+      fx.circle(r.x, r.y, 0.30).stroke({ width: 0.055, color: COL.refRing, alpha: 0.8 });
+    }
+    // 逐位点漂移虚线箭头
+    for (var k = 0; k < rep.rows.length; k++) {
+      var row = rep.rows[k];
+      if (row.d < 0.03) continue;
+      var rr = null, cc = null;
+      for (var q = 0; q < ref.markers.length; q++) if (ref.markers[q].id === row.id) rr = ref.markers[q];
+      for (var q2 = 0; q2 < cur.markers.length; q2++) if (cur.markers[q2].id === row.id) cc = cur.markers[q2];
+      if (rr && cc) drawDashedArrow(fx, rr.x, rr.y, cc.x, cc.y, { width: 0.07, color: COL.arrow, alpha: 0.9 });
+    }
+    // 双臂簇心的粗箭头 + 数值标签
+    var self = this;
+    ['L', 'R'].forEach(function (side) {
+      var rc = ref.armCenters[side], cc2 = cur.armCenters[side];
+      var d = Math.hypot(cc2.x - rc.x, cc2.y - rc.y);
+      if (d > 0.06) {
+        drawDashedArrow(fx, rc.x, rc.y, cc2.x, cc2.y, { width: 0.14, color: COL.arrowHot, alpha: 0.95, dash: 0.32, gap: 0.18 });
+        self.addScreenLabel('Δ ' + d.toFixed(2) + ' nm', (rc.x + cc2.x) / 2, (rc.y + cc2.y) / 2 - 0.7, 12, 0xffc9a8, '700');
+      }
+    });
+  };
+
+  MapView.prototype.buildMarkersAndLabels = function () {
+    var self = this;
+    this.curModel.markers.forEach(function (mk) {
+      var wrap = new PIXI.Container();
+      wrap.position.set(mk.x, mk.y);
+      var halo = new PIXI.Graphics();
+      halo.circle(0, 0, 0.55).fill({ color: COL.cdr, alpha: 0.18 });
+      var ring = new PIXI.Graphics();
+      ring.circle(0, 0, 0.40).stroke({ width: 0.075, color: COL.cdrRing, alpha: 0.95 });
+      var dot = new PIXI.Graphics();
+      dot.circle(0, 0, 0.16).fill({ color: COL.cdr });
+      dot.circle(-0.045, -0.045, 0.05).fill({ color: 0xffffff, alpha: 0.9 });
+      wrap.addChild(halo, ring, dot);
+      self.markerLayer.addChild(wrap);
+      self.pulses.push({ ring: ring, halo: halo, phase: mk.k * 0.9 + (mk.arm === 'R' ? 1.7 : 0) });
+    });
+    ['L', 'R'].forEach(function (side) {
+      var c = self.curModel.armCenters[side];
+      // 标签放到臂尖沿臂方向的外侧，避开轮廓与标记
+      var tip = self.curModel.tips[side] || { x: c.x, y: c.y };
+      var hg = self.curModel.hinge || { x: 13, y: 11.5 };
+      var dx = tip.x - hg.x, dy = tip.y - hg.y;
+      var len = Math.hypot(dx, dy) || 1;
+      var lx = tip.x + (dx / len) * 2.1;
+      var ly = tip.y + (dy / len) * 2.1;
+      self.addScreenLabel(side === 'L' ? 'CDR · 左臂' : 'CDR · 右臂', lx, ly, 13, 0xff9ebb, '700');
+    });
+  };
+
+  MapView.prototype.activateSkeleton = function () {
+    this.skeletonActive = true;
+    this._refKey = null;
+    this.recompute();
+  };
+
+  MapView.prototype.clearSkeleton = function () {
+    this.skeletonActive = false;
+    this.refModel = null; this.curModel = null; this.rep = null;
+    this.skelUnder.clear(); this.skelMain.clear(); this.fxGfx.clear();
+    var old = this.markerLayer.removeChildren();
+    for (var i = 0; i < old.length; i++) { try { old[i].destroy({ children: true }); } catch (e) {} }
+    this.labelLayer.removeChildren();
+    this.pulses = []; this.screenLabels = [];
+  };
+
+  MapView.prototype.setThreshold = function (t) {
+    this.t = t;
+    if (this.skeletonActive) this.clearSkeleton();
+    this.recompute();
+  };
+
+  MapView.prototype.setSmooth = function (on, sigma) {
+    this.smoothOn = on;
+    this.sigmaNm = sigma;
+    this.recompute();
+  };
+
+  MapView.prototype.hitMain = function (lx, ly) {
+    var cfg = this.cfg;
+    var i = Math.floor(lx / cfg.cellNm), j = Math.floor(ly / cfg.cellNm);
+    if (i < 0 || j < 0 || i >= cfg.nx || j >= cfg.ny) return false;
+    var a = this.analysis;
+    return !!a && a.mainId >= 0 && a.labels[j * cfg.nx + i] === a.mainId;
+  };
+
+  MapView.prototype.tick = function (now, viewScale) {
+    var sec = now / 1000;
+    for (var i = 0; i < this.pulses.length; i++) {
+      var p = this.pulses[i];
+      var ph = (sec * 1.5 + p.phase) % 1;
+      var rs = 1 + ph * 0.85;
+      p.ring.scale.set(rs);
+      p.ring.alpha = 0.95 * (1 - ph * 0.75);
+      var hs = 1 + ph * 0.55;
+      p.halo.scale.set(hs);
+      p.halo.alpha = 0.18 * (1 - ph);
+    }
+    var k = 1 / Math.max(0.0001, viewScale);
+    for (var j = 0; j < this.screenLabels.length; j++) {
+      this.screenLabels[j].t.scale.set(k);
+    }
+  };
+
+  MapView.prototype.destroy = function () {
+    try { this.root.destroy({ children: true }); } catch (e) {}
+    try { this.texture.destroy(true); } catch (e) {}
+  };
+
+  /* ---------------- 应用控制器 ---------------- */
+  var App = {
+    app: null, vp: null, maps: [], worldW: Sim.W_NM, worldH: Sim.H_NM,
+    fitScale: 1, camTween: null, lastPct: -1,
+
+    boot: function () {
+      var self = this;
+      var app = new PIXI.Application();
+      return app.init({
+        resizeTo: els.host,
+        backgroundAlpha: 0,
+        antialias: false,
+        resolution: Math.min(window.devicePixelRatio || 1, 2),
+        autoDensity: true,
+        preference: 'webgl',
+        powerPreference: 'high-performance'
+      }).then(function () {
+        els.host.appendChild(app.canvas);
+        app.canvas.style.display = 'block';
+        app.canvas.style.touchAction = 'none';
+        app.canvas.style.cursor = 'grab';
+        self.app = app;
+
+        var w = els.host.clientWidth || 1200, h = els.host.clientHeight || 800;
+        self.vp = new VPNS.Viewport({
+          screenWidth: w, screenHeight: h,
+          worldWidth: Sim.W_NM, worldHeight: Sim.H_NM,
+          threshold: 8,
+          ticker: app.ticker,
+          events: app.renderer.events
+        });
+        self.vp.drag();
+        self.vp.decelerate();
+        self.vp.pinch();
+        self.vp.wheel();
+        self.vp.clampZoom({ minScale: 9, maxScale: 220 });
+        app.stage.addChild(self.vp);
+
+        self.bindViewport();
+        app.canvas.addEventListener('pointerdown', function () { window.__nativeDown = (window.__nativeDown || 0) + 1; });
+        app.canvas.addEventListener('pointerup', function () { window.__nativeUp = (window.__nativeUp || 0) + 1; });
+        if (typeof ResizeObserver !== 'undefined') {
+          var ro = new ResizeObserver(function () { self.onResize(); });
+          ro.observe(els.host);
+        }
+        window.addEventListener('resize', function () { self.onResize(); });
+
+        self.bindUI();
+        self.buildScene('single', STATE.ds);
+        self.refreshPanels();
+
+        requestAnimationFrame(function () { requestAnimationFrame(function () { els.loading.classList.add('done'); }); });
+        self.startIntro();
+        app.ticker.add(function () { self.tick(); });
+        self.state = STATE;
+        window.__cryoApp = self;
+        window.__cryoSim = Sim;
+      }).catch(function (err) {
+        console.error('Pixi init failed', err);
+        els.loading.innerHTML = '<div style="color:#ff9b9b;max-width:80%;text-align:center;line-height:1.7">WebGL 初始化失败：' +
+          (err && err.message ? err.message : err) + '<br>请使用支持 WebGL 的现代浏览器（Chrome / Edge）。</div>';
+      });
+    },
+
+    onResize: function () {
+      var w = els.host.clientWidth, h = els.host.clientHeight;
+      if (!w || !h || !this.vp) return;
+      this.vp.resize(w, h);
+      this.fitView(false);
+    },
+
+    fitView: function (animate) {
+      var cw = els.host.clientWidth || 1200, ch = els.host.clientHeight || 800;
+      var s = Math.min(cw / this.worldW, ch / this.worldH) * 0.93;
+      this.fitScale = s;
+      var cx = this.worldW / 2, cy = this.worldH / 2;
+      var tx = cw / 2 - cx * s, ty = ch / 2 - cy * s;
+      if (animate) {
+        var dec = this.vp.plugins.get('decelerate');
+        if (dec) { try { dec.speedX = 0; dec.speedY = 0; } catch (e) {} }
+        this.camTween = { t0: performance.now(), dur: 460, s0: this.vp.scale.x, x0: this.vp.position.x, y0: this.vp.position.y, s1: s, x1: tx, y1: ty };
+      } else {
+        this.camTween = null;
+        this.vp.scale.set(s);
+        this.vp.position.set(tx, ty);
+      }
+      this.lastPct = -1;
+    },
+
+    buildScene: function (mode, dsKey) {
+      STATE.mode = mode;
+      if (dsKey) STATE.ds = dsKey;
+      for (var i = 0; i < this.maps.length; i++) { try { this.maps[i].destroy(); } catch (e) {} }
+      this.maps = [];
+      try { this.vp.removeChildren(); } catch (e) {}
+
+      var W = Sim.W_NM, H = Sim.H_NM;
+      if (mode === 'compare') {
+        var gap = 6;
+        this.worldW = W * 2 + gap; this.worldH = H;
+        var mHR = new MapView('hr', 0, 0);
+        var mLR = new MapView('lr', W + gap, 0);
+        this.maps = [mHR, mLR];
+        this.vp.addChild(mHR.root, mLR.root);
+        els.chipHR.hidden = false; els.chipLR.hidden = false;
+        els.compareBtn.classList.add('active');
+        var tabs = document.querySelectorAll('[data-ds]');
+        for (var t = 0; t < tabs.length; t++) { tabs[t].classList.remove('active'); tabs[t].setAttribute('aria-selected', 'false'); }
+        els.hudInfo.innerHTML = '<b>双组对比模式</b><span class="mono">同一阈值 t=' + STATE.threshold.toFixed(2) + ' · 左 HR / 右 LR</span>';
+      } else {
+        this.worldW = W; this.worldH = H;
+        var m = new MapView(STATE.ds, 0, 0);
+        this.maps = [m];
+        this.vp.addChild(m.root);
+        els.chipHR.hidden = true; els.chipLR.hidden = true;
+        els.compareBtn.classList.remove('active');
+        var tabs2 = document.querySelectorAll('[data-ds]');
+        for (var j = 0; j < tabs2.length; j++) {
+          var on = tabs2[j].dataset.ds === STATE.ds;
+          tabs2[j].classList.toggle('active', on);
+          tabs2[j].setAttribute('aria-selected', on ? 'true' : 'false');
+        }
+        var cfg = Sim.DATASETS[STATE.ds];
+        els.hudInfo.innerHTML = '<b>' + cfg.name + '</b><span class="mono">' + cfg.tag + ' · 体素 ' + cfg.cellNm.toFixed(2) + ' nm</span>';
+      }
+      this.vp.worldWidth = this.worldW;
+      this.vp.worldHeight = this.worldH;
+      // pixi-viewport 的 forceHitArea 是 setter：传入矩形会同时设为 hitArea（传 true 会把 hitArea 变成布尔值）
+      this.vp.forceHitArea = new PIXI.Rectangle(0, 0, this.worldW, this.worldH);
+      this.fitView(false);
+      this.refreshPanels();
+    },
+
+    bindViewport: function () {
+      var self = this, vp = this.vp, down = null;
+      vp.on('pointerdown', function (e) {
+        self.camTween = null;
+        window.__vpDown = (window.__vpDown || 0) + 1;
+        window.__lastDownG = { x: e.global.x, y: e.global.y };
+        down = { x: e.global.x, y: e.global.y, t: performance.now(), moved: false };
+      });
+      vp.on('pointermove', function (e) {
+        if (down) {
+          if (Math.hypot(e.global.x - down.x, e.global.y - down.y) > 8) down.moved = true;
+        } else {
+          self.updateCursor(e.global);
+        }
+      });
+      vp.on('pointerup', function (e) {
+        if (down) {
+          var dt = performance.now() - down.t;
+          if (!down.moved && dt < 800) self.handleTap(e.global);
+          down = null;
+        }
+      });
+      vp.on('pointercancel', function () { down = null; });
+      vp.on('pointerleave', function () { down = null; });
+    },
+
+    worldToScreen: function (wx, wy) {
+      var p = this.vp.worldTransform.apply(new PIXI.Point(wx, wy));
+      return { x: p.x, y: p.y };
+    },
+
+    updateCursor: function (g) {
+      var wp = this.vp.worldTransform.applyInverse(new PIXI.Point(g.x, g.y));
+      var inside = false;
+      for (var i = 0; i < this.maps.length; i++) {
+        var m = this.maps[i];
+        var lx = wp.x - m.ox, ly = wp.y - m.oy;
+        if (lx >= 0 && ly >= 0 && lx <= Sim.W_NM && ly <= Sim.H_NM && m.hitMain(lx, ly)) { inside = true; break; }
+      }
+      if (this.app && this.app.canvas) this.app.canvas.style.cursor = inside ? 'pointer' : 'grab';
+    },
+
+    handleTap: function (g) {
+      var wp = this.vp.worldTransform.applyInverse(new PIXI.Point(g.x, g.y));
+      var dbg = { gx: g.x, gy: g.y, wx: wp.x, wy: wp.y, maps: [] };
+      for (var i = 0; i < this.maps.length; i++) {
+        var m = this.maps[i];
+        var lx = wp.x - m.ox, ly = wp.y - m.oy;
+        dbg.maps.push({ ds: m.dsKey, lx: lx, ly: ly, inBounds: lx >= 0 && ly >= 0 && lx <= Sim.W_NM && ly <= Sim.H_NM, hit: m.hitMain(lx, ly), activeBefore: m.skeletonActive });
+        if (lx < 0 || ly < 0 || lx > Sim.W_NM || ly > Sim.H_NM) continue;
+        if (m.hitMain(lx, ly)) {
+          m.activateSkeleton();
+          this.refreshPanels();
+          window.__lastTap = dbg;
+          return;
+        }
+        this.flashHint('请点击亮青色轮廓围合的内部区域（密度掩膜内）');
+        window.__lastTap = dbg;
+        return;
+      }
+      window.__lastTap = dbg;
+    },
+
+    flashHint: function (msg) {
+      els.hintText.textContent = msg;
+      els.hintPill.className = 'hint-pill';
+    },
+
+    bindUI: function () {
+      var self = this;
+      function paintSliderFill(input) {
+        var min = parseFloat(input.min), max = parseFloat(input.max), v = parseFloat(input.value);
+        var pct = ((v - min) / (max - min)) * 100;
+        input.style.background = 'linear-gradient(90deg, var(--cyan) ' + pct + '%, #1c2942 ' + pct + '%)';
+      }
+      paintSliderFill(els.slider);
+      els.slider.addEventListener('input', function () {
+        STATE.introCancel = true; STATE.userTouched = true;
+        var t = parseFloat(els.slider.value);
+        STATE.threshold = t;
+        els.thrVal.textContent = t.toFixed(2);
+        paintSliderFill(els.slider);
+        for (var i = 0; i < self.maps.length; i++) self.maps[i].setThreshold(t);
+        self.updateHudThreshold();
+        self.refreshPanels();
+      });
+
+      var presets = document.querySelectorAll('[data-thr]');
+      for (var p = 0; p < presets.length; p++) {
+        presets[p].addEventListener('click', function () {
+          STATE.introCancel = true; STATE.userTouched = true;
+          var t = parseFloat(this.getAttribute('data-thr'));
+          els.slider.value = t;
+          els.slider.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+
+      var tabs = document.querySelectorAll('[data-ds]');
+      for (var t2 = 0; t2 < tabs.length; t2++) {
+        tabs[t2].addEventListener('click', function () {
+          STATE.introCancel = true;
+          self.buildScene('single', this.getAttribute('data-ds'));
+        });
+      }
+
+      els.compareBtn.addEventListener('click', function () {
+        STATE.introCancel = true;
+        if (STATE.mode === 'compare') self.buildScene('single', STATE.ds);
+        else self.buildScene('compare');
+      });
+      els.resetBtn.addEventListener('click', function () { self.fitView(true); });
+
+      els.smoothBtn.addEventListener('click', function () {
+        STATE.smooth = !STATE.smooth;
+        els.smoothBtn.classList.toggle('active', STATE.smooth);
+        els.smoothBtn.setAttribute('aria-pressed', STATE.smooth ? 'true' : 'false');
+        els.smoothBtn.querySelector('.btn-label').textContent = STATE.smooth ? '关闭平滑' : '平滑密度场';
+        for (var i = 0; i < self.maps.length; i++) self.maps[i].setSmooth(STATE.smooth, STATE.sigmaNm);
+        self.refreshPanels();
+      });
+
+      els.sigmaRange.addEventListener('input', function () {
+        STATE.sigmaNm = parseFloat(els.sigmaRange.value);
+        els.sigmaVal.textContent = STATE.sigmaNm.toFixed(2) + ' nm';
+        var pct = ((STATE.sigmaNm - 0.15) / (0.90 - 0.15)) * 100;
+        els.sigmaRange.style.background = 'linear-gradient(90deg, var(--gold) ' + pct + '%, #1c2942 ' + pct + '%)';
+        if (STATE.smooth) {
+          for (var i = 0; i < self.maps.length; i++) self.maps[i].setSmooth(true, STATE.sigmaNm);
+          self.refreshPanels();
+        }
+      });
+      els.sigmaRange.style.background = 'linear-gradient(90deg, var(--gold) 40%, #1c2942 40%)';
+    },
+
+    updateHudThreshold: function () {
+      if (STATE.mode === 'compare') {
+        els.hudInfo.innerHTML = '<b>双组对比模式</b><span class="mono">同一阈值 t=' + STATE.threshold.toFixed(2) + ' · 左 HR / 右 LR</span>';
+      }
+    },
+
+    startIntro: function () {
+      var self = this;
+      var t0 = performance.now(), dur = 1600, from = 0.10, to = STATE.threshold;
+      function frame(now) {
+        if (STATE.introCancel) { STATE.introDone = true; self.refreshPanels(); return; }
+        var p = clamp((now - t0) / dur, 0, 1);
+        var e = 1 - Math.pow(1 - p, 3);
+        var t = lerp(from, to, e);
+        STATE.threshold = t;
+        els.slider.value = t.toFixed(3);
+        els.thrVal.textContent = t.toFixed(2);
+        var pct = ((t - 0.08) / (0.75 - 0.08)) * 100;
+        els.slider.style.background = 'linear-gradient(90deg, var(--cyan) ' + pct + '%, #1c2942 ' + pct + '%)';
+        for (var i = 0; i < self.maps.length; i++) { self.maps[i].t = t; self.maps[i].recompute(); }
+        if (p < 1) requestAnimationFrame(frame);
+        else { STATE.threshold = to; STATE.introDone = true; self.refreshPanels(); }
+      }
+      requestAnimationFrame(frame);
+    },
+
+    refreshPanels: function () {
+      this.updateSteps();
+      this.updateHint();
+      this.renderStats();
+      this.renderReadout();
+    },
+
+    setStep: function (el, done, active) {
+      el.classList.toggle('done', !!done);
+      el.classList.toggle('active', !!active && !done);
+      var num = el.querySelector('.num');
+      if (done) num.textContent = '✓'; else num.textContent = el.id === 'step1' ? '1' : (el.id === 'step2' ? '2' : '3');
+    },
+
+    updateSteps: function () {
+      var anySk = this.maps.some(function (m) { return m.skeletonActive; });
+      var s1 = STATE.userTouched || STATE.introDone;
+      this.setStep(els.step1, s1, !s1);
+      this.setStep(els.step2, anySk, s1 && !anySk);
+      var s3 = STATE.smooth && anySk;
+      this.setStep(els.step3, s3, anySk && !s3);
+    },
+
+    updateHint: function () {
+      var anySk = this.maps.some(function (m) { return m.skeletonActive; });
+      var txt, cls = '';
+      if (anySk && STATE.smooth) {
+        txt = '平滑已应用：金色虚线箭头标出 CDR 锚点漂移，偏移读数见右侧面板';
+        cls = 'hot';
+      } else if (anySk) {
+        txt = '骨架线与 6 个 CDR 位点已生成 — 点击「平滑密度场」观察边缘圆化与位置偏移';
+        cls = 'ok';
+      } else if (!STATE.introDone) {
+        txt = '开场演示：阈值正从低到高扫描，密度团块将逐渐显出抗体 Y 形轮廓';
+      } else if (STATE.userTouched) {
+        txt = '轮廓随阈值实时变化；轮廓稳定后，点击亮青色轮廓内部生成骨架';
+      } else {
+        txt = '拖动阈值滑块让轮廓一步步显现；也可直接点击当前轮廓内部生成骨架';
+      }
+      els.hintText.textContent = txt;
+      els.hintPill.className = 'hint-pill' + (cls ? ' ' + cls : '');
+    },
+
+    renderStats: function () {
+      var html = '';
+      for (var i = 0; i < this.maps.length; i++) {
+        var m = this.maps[i], a = m.analysis;
+        if (!a) continue;
+        var c = a.contour.main;
+        var sharp = Sim.contourSharpness(a, m.work, m.cfg);
+        var pct = clamp(((sharp - 0.20) / 0.13) * 100, 10, 100);
+        html += '<div class="stat-block">' +
+          '<div class="stat-head"><span class="stat-name">' + m.cfg.name + '</span><span class="stat-tag">' + m.cfg.tag + '</span></div>' +
+          '<div class="stat-grid">' +
+            '<div class="stat-cell"><b>' + STATE.threshold.toFixed(2) + '</b><span>阈值 t</span></div>' +
+            '<div class="stat-cell"><b>' + (c ? c.area.toFixed(0) : '–') + '</b><span>面积 nm²</span></div>' +
+            '<div class="stat-cell"><b>' + (c ? c.perimeter.toFixed(0) : '–') + '</b><span>周长 nm</span></div>' +
+            '<div class="stat-cell"><b>' + Math.max(0, a.comps.length - 1) + '</b><span>噪声岛</span></div>' +
+            '<div class="stat-cell"><b>' + sharp.toFixed(2) + '</b><span>边缘梯度</span></div>' +
+            '<div class="stat-cell"><b>' + m.cfg.cellNm.toFixed(2) + '</b><span>体素 nm</span></div>' +
+          '</div>' +
+          '<div class="clarity"><div class="clarity-bar"><i style="width:' + pct.toFixed(0) + '%"></i></div><span>边缘锐度</span></div>' +
+        '</div>';
+      }
+      els.statsBody.innerHTML = html;
+    },
+
+    renderReadout: function () {
+      var active = this.maps.filter(function (m) { return m.skeletonActive && m.curModel && m.refModel && m.rep; });
+      if (!active.length) {
+        els.offMax.textContent = '—';
+        els.offMax.className = '';
+        els.offA.textContent = '';
+        els.offDetail.innerHTML = '<span class="note">点击轮廓内部生成骨架后，开启平滑即可读取 CDR 锚点偏移。</span>';
+        return;
+      }
+      if (!STATE.smooth) {
+        els.offMax.textContent = '0.00';
+        els.offMax.className = 'zero';
+        els.offA.textContent = '0.0 Å';
+        els.offDetail.innerHTML = '<span class="note">平滑未开启：骨架与 CDR 锚点即原始阈值结果。</span>';
+        return;
+      }
+      var gmax = 0, html = '';
+      for (var i = 0; i < active.length; i++) {
+        var m = active[i], r = m.rep;
+        if (r.max > gmax) gmax = r.max;
+        var armTxt = '';
+        ['L', 'R'].forEach(function (s) {
+          var v = r.byArm[s];
+          if (v) armTxt += (s === 'L' ? '左臂' : '右臂') + ' 均值 ' + v.mean.toFixed(2) + ' nm　';
+        });
+        html += '<div class="ro-map"><b>' + (m.dsKey === 'hr' ? '高分辨率' : '低分辨率') + '</b>' +
+          '<span>最大 ' + r.max.toFixed(2) + ' nm（' + (r.max * 10).toFixed(1) + ' Å）· 平均 ' + r.mean.toFixed(2) + ' nm</span>' +
+          '<div class="ro-arms">' + armTxt + '</div></div>';
+      }
+      els.offMax.textContent = gmax.toFixed(2);
+      els.offMax.className = '';
+      els.offA.textContent = '≈ ' + (gmax * 10).toFixed(1) + ' Å';
+      els.offDetail.innerHTML = html;
+    },
+
+    tick: function () {
+      var now = performance.now();
+      if (this.camTween) {
+        var tw = this.camTween;
+        var p = clamp((now - tw.t0) / tw.dur, 0, 1);
+        var e = 1 - Math.pow(1 - p, 3);
+        this.vp.scale.set(lerp(tw.s0, tw.s1, e));
+        this.vp.position.set(lerp(tw.x0, tw.x1, e), lerp(tw.y0, tw.y1, e));
+        if (p >= 1) this.camTween = null;
+      }
+      var s = this.vp.scale.x;
+      for (var i = 0; i < this.maps.length; i++) this.maps[i].tick(now, s);
+      var pct = Math.round((s / this.fitScale) * 100);
+      if (pct !== this.lastPct) { this.lastPct = pct; els.zoomBadge.textContent = pct + '%'; }
+      // 比例尺：选一个使条宽接近 110px 的 nm 整数刻度
+      var cands = [1, 2, 5, 10], best = 1, bd = Infinity;
+      for (var c = 0; c < cands.length; c++) {
+        var w = cands[c] * s;
+        if (w >= 36 && w <= 170) { var d = Math.abs(w - 110); if (d < bd) { bd = d; best = cands[c]; } }
+      }
+      els.scaleBar.style.width = Math.max(24, best * s) + 'px';
+      els.scaleLabel.textContent = best + ' nm';
+    }
+  };
+
+  App.boot();
+})();
+</script>
+</body>
+</html>
