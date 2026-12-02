@@ -1,0 +1,707 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数控铣削逐层切削仿真</title>
+<style>
+  :root{
+    --bg:#0e1216; --panel:#161c22; --panel2:#1d252d; --line:#2a353f;
+    --fg:#dfe8ef; --dim:#8fa3b3; --accent:#57c7e8; --warn:#ff9f43; --danger:#ff5d5d;
+    --ok:#46d39a; --feed:#57c7e8; --force:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;overflow:hidden}
+  #stage{position:absolute;inset:0;}
+  #stage canvas{display:block}
+  /* ---------- 顶部工具条 ---------- */
+  #toolbar{position:absolute;top:10px;left:10px;right:290px;display:flex;flex-wrap:wrap;gap:8px;
+    align-items:center;z-index:20;pointer-events:none}
+  #toolbar .grp{display:flex;gap:6px;align-items:center;background:rgba(22,28,34,.92);
+    border:1px solid var(--line);border-radius:10px;padding:6px 10px;pointer-events:auto}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:8px;
+    padding:6px 12px;font-size:13px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:var(--accent);color:#fff}
+  button.primary{background:#13313d;border-color:#1f5b70;color:#bfeeff}
+  button.warn{background:#3a2415;border-color:#7a4a1f;color:#ffd9b0}
+  button:disabled{opacity:.4;cursor:default}
+  .seg button.on{background:#13313d;border-color:var(--accent);color:#fff}
+  label.sl{font-size:12px;color:var(--dim);display:flex;align-items:center;gap:6px}
+  input[type=range]{width:130px;accent-color:var(--accent)}
+  /* ---------- 右侧参数面板 ---------- */
+  #side{position:absolute;top:10px;right:10px;bottom:180px;width:270px;z-index:20;overflow-y:auto;
+    background:rgba(22,28,34,.94);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12.5px}
+  #side h3{margin:14px 0 6px;font-size:13px;color:var(--accent);border-bottom:1px solid var(--line);padding-bottom:4px}
+  #side h3:first-child{margin-top:2px}
+  #side .kv{display:flex;justify-content:space-between;line-height:1.9;color:var(--dim)}
+  #side .kv b{color:var(--fg);font-weight:600}
+  #side .formula{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;
+    margin:6px 0;color:#b9d4e2;font-family:Consolas,monospace;font-size:12px;line-height:1.6}
+  #side .note{color:var(--dim);line-height:1.6}
+  #side svg{display:block;margin:6px auto 2px;background:var(--panel2);border-radius:8px}
+  .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;border:1px solid var(--line)}
+  .tag.feed{color:var(--feed);border-color:#245563}
+  .tag.force{color:var(--force);border-color:#6a2c2c}
+  /* ---------- HUD ---------- */
+  #hud{position:absolute;left:12px;top:64px;z-index:15;width:236px;background:rgba(18,24,30,.88);
+    border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.85;
+    backdrop-filter:blur(4px)}
+  #hud .row{display:flex;justify-content:space-between}
+  #hud .row span{color:var(--dim)}
+  #hud .row b{font-variant-numeric:tabular-nums}
+  #hud .big{font-size:15px}
+  #state{padding:1px 9px;border-radius:999px;font-size:12px;border:1px solid var(--line)}
+  #state.normal{color:var(--ok);border-color:#1f5d44}
+  #state.guard{color:var(--warn);border-color:#7a4a1f;background:#2a1c10}
+  #state.air{color:var(--dim)}
+  #state.done{color:var(--accent);border-color:#1f5b70}
+  .pulse{animation:pulse .5s ease}
+  @keyframes pulse{0%{transform:scale(1.25);color:#fff}100%{transform:scale(1)}}
+  /* ---------- 底部曲线 ---------- */
+  #chartwrap{position:absolute;left:10px;right:290px;bottom:10px;height:160px;z-index:20;
+    background:rgba(22,28,34,.94);border:1px solid var(--line);border-radius:12px;padding:8px 12px 6px}
+  #chartwrap .cap{display:flex;justify-content:space-between;font-size:12px;color:var(--dim);margin-bottom:2px}
+  #chart{width:100%;height:128px;display:block}
+  #hint{position:absolute;bottom:182px;left:50%;transform:translateX(-50%);z-index:15;color:var(--dim);
+    font-size:12px;background:rgba(18,24,30,.8);padding:4px 12px;border-radius:999px;border:1px solid var(--line)}
+  #banner{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:30;display:none;
+    background:rgba(19,49,61,.95);border:1px solid var(--accent);color:#dff6ff;border-radius:14px;
+    padding:18px 34px;font-size:20px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  #banner small{display:block;font-size:13px;color:var(--dim);margin-top:6px}
+  @media (max-width:1100px){ #side{width:230px} #chartwrap{right:250px} #toolbar{right:250px} }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="toolbar">
+  <div class="grp">
+    <button id="btnPlay" class="primary">▶ 播放</button>
+    <button id="btnReset">⟲ 复位</button>
+  </div>
+  <div class="grp seg" id="speedSeg">
+    <label class="sl">仿真速度</label>
+    <button data-sp="0.5">0.5×</button>
+    <button data-sp="1" class="on">1×</button>
+    <button data-sp="2">2×</button>
+    <button data-sp="4">4×</button>
+  </div>
+  <div class="grp">
+    <label class="sl">跳转层
+      <input type="range" id="layerSlider" min="1" max="10" step="1" value="1">
+      <b id="layerSliderVal">1 / 10</b>
+    </label>
+    <button id="btnEvent" class="warn" title="跳到第 1 层夹具警戒区前并自动播放">⟱ 夹具事件层</button>
+  </div>
+  <div class="grp seg">
+    <button id="btnFit">适应窗口</button>
+    <button id="btnZoomIn">放大</button>
+    <button id="btnZoomOut">缩小</button>
+  </div>
+  <div class="grp seg">
+    <button id="btnPath" class="on">刀路</button>
+    <button id="btnGuard" class="on">夹具警戒区</button>
+  </div>
+</div>
+
+<div id="hud">
+  <div class="row big"><span>当前层号</span><b id="hLayer">第 1 / 10 层</b></div>
+  <div class="row"><span>切削深度 Z</span><b id="hZ">28.0 mm</b></div>
+  <div class="row"><span>进给速度 F</span><b id="hFeed" style="color:var(--feed)">1200 mm/min</b></div>
+  <div class="row"><span>切削力 Fc</span><b id="hForce" style="color:var(--force)">0 N</b></div>
+  <div class="row"><span>距夹具最近</span><b id="hDist">— mm</b></div>
+  <div class="row"><span>让刀偏移</span><b id="hShift">0.0 mm</b></div>
+  <div class="row"><span>状态</span><span id="state" class="normal">正常切削</span></div>
+</div>
+
+<div id="side">
+  <h3>工件（带台阶方块）</h3>
+  <div class="kv"><span>外形尺寸</span><b>360 × 260 mm，圆角 R30</b></div>
+  <div class="kv"><span>高台台阶区顶面</span><b>Z = 30 mm</b></div>
+  <div class="kv"><span>低位台阶区顶面</span><b>Z = 22 mm</b></div>
+  <div class="kv"><span>最终底面</span><b>Z = 10 mm</b></div>
+  <svg id="sideView" width="238" height="110" viewBox="0 0 238 110"></svg>
+
+  <h3>刀具与切削参数</h3>
+  <div class="kv"><span>刀具（俯视简化圆盘）</span><b>盘刀 r = 10 mm</b></div>
+  <div class="kv"><span>步距 ae（每层切除宽度）</span><b>8 mm（0.4D）</b></div>
+  <div class="kv"><span>每层切深 ap</span><b>2 mm</b></div>
+  <div class="kv"><span>总层数</span><b>10 层</b></div>
+  <div class="kv"><span>标称进给</span><b>1200 mm/min</b></div>
+  <div id="layerLegend" style="display:flex;gap:3px;margin:8px 0 2px"></div>
+  <div class="note" style="font-size:11px">扫掠痕颜色 = 切除层号：亮绿（L1，先切）→ 蓝紫（L10，后切），每条色带宽度 = 2r，相邻带重叠 ae 之外的部分。</div>
+
+  <h3>残留高度（几何解析解）</h3>
+  <div class="formula">
+    h = r − √( r² − (ae/2)² )<br>
+    &nbsp;&nbsp;&nbsp;= 10 − √(100 − 16)<br>
+    &nbsp;&nbsp;&nbsp;= <b id="scallopVal">0.835 mm</b>
+  </div>
+  <svg id="scallopSvg" width="238" height="120" viewBox="0 0 238 120"></svg>
+  <div class="note">相邻两刀盘扫掠区重叠，残留波峰高度完全由 r 与步距 ae 决定，不依赖手绘；刀路为轮廓等距偏置环，偏置量 = r + n·ae。</div>
+
+  <h3>切削力模型</h3>
+  <div class="formula">
+    Fc = Kc · ap · ae · k_夹具 · (1+ε)<br>
+    Kc = 900 N/mm²，ε 为小幅噪声<br>
+    标称 Fc = 900×2×8 = <b>14 400 N</b>
+  </div>
+  <div class="note">进入夹具警戒区：进给按平滑曲线下调至 30%，夹具下方材料刚性约束增强、让刀挤压加剧，力读数同步出现尖峰；离开后自动恢复。</div>
+
+  <h3>夹具布局（预置）</h3>
+  <div class="kv"><span>工装压板</span><b>顶边跨置，探入 6 mm，压在高台台阶区</b></div>
+  <div class="kv"><span>警戒带宽</span><b>r + 10 = 20 mm 触发区</b></div>
+  <div class="kv"><span>峰值出现</span><b style="color:var(--warn)">第 1 层顶边弧段（x≈0）</b></div>
+  <div class="note">红色虚线圈 = 编程名义刀位；青色实盘 = 让刀后的实际刀位。第 1～2 层出现明显减速 / 抬力 / 让刀，第 3 层起脱离警戒区自动恢复。</div>
+</div>
+
+<div id="chartwrap">
+  <div class="cap">
+    <span>进给 / 切削力 实时曲线（橙色背景带 = 夹具警戒区内）</span>
+    <span><span class="tag feed">进给 mm/min</span> <span class="tag force">切削力 N</span></span>
+  </div>
+  <canvas id="chart"></canvas>
+</div>
+
+<div id="hint">鼠标左键拖拽平移 · 滚轮缩放凑近切削区 · 空格 播放/暂停</div>
+<div id="banner">加工完成<small>10 层材料已按刀路逐层切除，可复位重新播放或拖动层号回看</small></div>
+
+<!-- PixiJS 7 UMD + pixi-viewport，带 CDN 回退 -->
+<script>
+function __load(src, fallback, cb){
+  const t=document.createElement('script');
+  t.src=src; t.onload=cb; t.onerror=()=>{ if(fallback) __load(fallback,null,cb); else console.error('加载失败',src); };
+  document.head.appendChild(t);
+}
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pixi.js/7.4.2/pixi.min.js"
+  onerror="__load('https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/browser/pixi.min.js')"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-viewport@4.38.0/dist/viewport.min.js"
+  onerror="__load('https://unpkg.com/pixi-viewport@4.38.0/dist/viewport.min.js')"></script>
+<script>
+(() => {
+if (!window.PIXI) { document.body.innerHTML = '<p style="padding:40px">PixiJS 加载失败，请检查网络后刷新。</p>'; return; }
+// UMD 全局名：pixi_viewport.Viewport（旧版本可能挂在 PIXI.viewport 或 window.viewport 下）
+const ViewportCtor = (window.pixi_viewport && window.pixi_viewport.Viewport)
+                  || (window.viewport && window.viewport.Viewport)
+                  || (PIXI.viewport && PIXI.viewport.Viewport)
+                  || window.Viewport;
+if (!ViewportCtor) { document.body.innerHTML = '<p style="padding:40px">pixi-viewport 加载失败，请检查网络后刷新。</p>'; return; }
+
+/* ================= 配置（单位：mm, mm/min, N） ================= */
+const CFG = {
+  blockW: 360, blockH: 260, cornerR: 30,
+  toolR: 10, stepover: 8, ap: 2, layers: 10,
+  topZ: 30, floorZ: 10,
+  stepX: 20, topA: 30, topB: 22,           // 台阶分区：x<stepX 为高台区
+  feedNom: 1200, feedMinRatio: 0.3,
+  kc: 900,
+  clamp: { x0: -85, x1: 0, y0: -172, y1: -124 }, // 压板：探入工件顶边 6mm，整体位于高台台阶区
+  guardBand: 20, hardGap: 4, pushMax: 8,
+  simScale: 6,                                  // 1 真实秒 = 6 仿真秒
+};
+const hw = CFG.blockW / 2, hh = CFG.blockH / 2, r = CFG.toolR, s = CFG.stepover;
+const ZONES = [
+  { name: '高台台阶区', x0: -hw, x1: CFG.stepX, top: CFG.topA },
+  { name: '低位台阶区', x0: CFG.stepX, x1:  hw, top: CFG.topB },
+];
+const clamp = CFG.clamp;
+const FONT = '"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif';
+const guard = { x0: clamp.x0 - CFG.guardBand, x1: clamp.x1 + CFG.guardBand,
+                y0: clamp.y0 - CFG.guardBand, y1: clamp.y1 + CFG.guardBand };
+
+/* ================= 几何工具 ================= */
+const clampv = (v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth = t => { t=clampv(t,0,1); return t*t*(3-2*t); };
+function lerpColor(c1,c2,t){
+  const r1=(c1>>16)&255,g1=(c1>>8)&255,b1=c1&255, r2=(c2>>16)&255,g2=(c2>>8)&255,b2=c2&255;
+  return (Math.round(r1+(r2-r1)*t)<<16)|(Math.round(g1+(g2-g1)*t)<<8)|Math.round(b1+(b2-b1)*t);
+}
+// 第 i 层刀路（轮廓等距偏置圆角矩形环）的颜色
+// 第 i 层刀路（轮廓等距偏置圆角矩形环）的颜色：从亮青到蓝紫，层间差异明显、深底上醒目
+const layerColor = i => lerpColor(0x8ff0d8, 0x4d7cff, i/(CFG.layers-1));
+// 点到矩形的距离与最近点
+function distToRect(px,py,rc){
+  const cx = clampv(px,rc.x0,rc.x1), cy = clampv(py,rc.y0,rc.y1);
+  let dx = px-cx, dy = py-cy, d = Math.hypot(dx,dy);
+  if (d < 1e-6) { // 点在矩形内部：朝工件内侧（+y）推开
+    return { d:0, nx:0, ny:1, cx:px, cy:rc.y1 };
+  }
+  return { d, nx:dx/d, ny:dy/d, cx, cy };
+}
+
+/* ================= 刀路生成：圆角矩形等距环 ================= */
+function buildRing(inset){
+  const x0=-hw+inset, y0=-hh+inset, w=CFG.blockW-2*inset, h=CFG.blockH-2*inset;
+  const rr = Math.max(CFG.cornerR - inset, 2);
+  const pts = [];
+  const arc=(cx,cy,a0,a1,n)=>{ for(let k=0;k<=n;k++){ const a=a0+(a1-a0)*k/n;
+    pts.push({x:cx+rr*Math.cos(a), y:cy+rr*Math.sin(a)}); } };
+  pts.push({x:0, y:y0+h});                                   // 底边中点起步（远离顶边夹具）
+  pts.push({x:x0+w-rr, y:y0+h});                             // 底边直线
+  arc(x0+w-rr, y0+h-rr, Math.PI/2, 0, 18);                   // 右下角
+  pts.push({x:x0+w, y:y0+rr});                               // 右边直线
+  arc(x0+w-rr, y0+rr, 0, -Math.PI/2, 18);                    // 右上角
+  pts.push({x:x0+rr, y:y0});                                 // 顶边直线（夹具事件弧段）
+  arc(x0+rr, y0+rr, -Math.PI/2, -Math.PI, 18);               // 左上角
+  pts.push({x:x0, y:y0+h-rr});                               // 左边直线
+  arc(x0+rr, y0+h-rr, Math.PI, Math.PI/2, 18);               // 左下角
+  pts.push({x:0, y:y0+h});                                   // 闭合回起点
+  // 弧长表
+  const cum=[0];
+  for(let k=1;k<pts.length;k++) cum.push(cum[k-1]+Math.hypot(pts[k].x-pts[k-1].x, pts[k].y-pts[k-1].y));
+  const len = cum[cum.length-1];
+  return { pts, cum, len, inset };
+}
+const rings = [];
+for(let i=0;i<CFG.layers;i++){
+  const inset = r + i*s;
+  if (CFG.blockW-2*inset < 2*r || CFG.blockH-2*inset < 2*r) break;
+  rings.push(buildRing(inset));
+}
+function pointAt(ring, dist){
+  dist = ((dist % ring.len) + ring.len) % ring.len;
+  let k=1; while(ring.cum[k] < dist) k++;
+  const t = (dist - ring.cum[k-1]) / (ring.cum[k] - ring.cum[k-1]);
+  const a=ring.pts[k-1], b=ring.pts[k];
+  return { x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t };
+}
+// 该层切完后的 Z（判断某台阶区此层是否有料可切）
+const zAfterLayer = i => CFG.topZ - (i+1)*CFG.ap;
+const zoneAt = x => (x < CFG.stepX ? ZONES[0] : ZONES[1]);
+
+/* ================= Pixi 应用 ================= */
+const stageEl = document.getElementById('stage');
+const app = new PIXI.Application({
+  resizeTo: stageEl, antialias:true, background:0x0e1216,
+  autoDensity:true, resolution: window.devicePixelRatio || 1,
+});
+stageEl.appendChild(app.view);
+const viewport = new ViewportCtor({
+  screenWidth: stageEl.clientWidth, screenHeight: stageEl.clientHeight,
+  events: app.renderer.events,
+});
+app.stage.addChild(viewport);
+viewport.drag({mouseButtons:'left'}).wheel({wheelZoom:true}).pinch().decelerate();
+viewport.clampZoom({minScale:0.1, maxScale:40});
+// 不做世界边界硬约束（会与手动居中/飞行动画冲突）；靠 fitWorld 与缩放范围控制视野
+// 留出右侧 300px 参数栏与底部 180px 曲线区，按可视区域计算缩放
+function fitWorld(){
+  const availW = stageEl.clientWidth - 340, availH = stageEl.clientHeight - 200;
+  const k = Math.min(availW/(CFG.blockW+120), availH/(CFG.blockH+120));
+  viewport.setZoom(Math.max(0.05,k));
+  viewport.moveCenter(-30, 12);   // 左移补偿右侧参数栏，下移避开顶部工具条
+}
+
+/* ---- 工件基体（双台阶着色 + 网格，圆角遮罩） ---- */
+const baseMask = new PIXI.Graphics();
+baseMask.drawRoundedRect(-hw,-hh,CFG.blockW,CFG.blockH,CFG.cornerR);
+viewport.addChild(baseMask);
+const base = new PIXI.Graphics();
+base.beginFill(0x141920).drawRoundedRect(-hw,-hh,CFG.blockW,CFG.blockH,CFG.cornerR).endFill();
+base.beginFill(0x1a2129).drawRect(CFG.stepX,-hh,hw-CFG.stepX,CFG.blockH).endFill();
+base.lineStyle({width:1,color:0x273038,alpha:.55});
+for(let gx=-hw+20; gx<hw; gx+=20){ base.moveTo(gx,-hh).lineTo(gx,hh); }
+for(let gy=-hh+20; gy<hh; gy+=20){ base.moveTo(-hw,gy).lineTo(hw,gy); }
+base.mask = baseMask;
+viewport.addChild(base);
+// 台阶分界线
+const stepLine = new PIXI.Graphics();
+stepLine.lineStyle({width:2.5,color:0xffd166,alpha:.9});
+stepLine.moveTo(CFG.stepX,-hh).lineTo(CFG.stepX,hh);
+viewport.addChild(stepLine);
+const stepText = new PIXI.Text('台阶分界线 Z=30 / Z=22', {fontSize:11, fill:0xffd166, fontFamily:FONT});
+stepText.position.set(CFG.stepX-150, -hh+6);
+viewport.addChild(stepText);
+
+/* ---- 刀路预览环 + 层号标签 ---- */
+const pathLayer = new PIXI.Container(); viewport.addChild(pathLayer);
+const ringG = new PIXI.Graphics(); pathLayer.addChild(ringG);
+const labelLayer = new PIXI.Container(); pathLayer.addChild(labelLayer);
+rings.forEach((ring,i)=>{
+  const x0=-hw+ring.inset, y0=-hh+ring.inset;
+  ringG.lineStyle({width:1, color:0x4aa3ff, alpha:0.28});
+  ringG.drawRoundedRect(x0,y0,CFG.blockW-2*ring.inset,CFG.blockH-2*ring.inset,
+                        Math.max(CFG.cornerR-ring.inset,2));
+  const t = new PIXI.Text('L'+(i+1), {fontSize:11, fill:0x8fc2ec, fontFamily:FONT});
+  t.position.set(-hw+ring.inset+6, hh-ring.inset-16);   // 各环左下角，随偏置递进不重叠
+  labelLayer.addChild(t);
+});
+// 当前层高亮环
+const curRingG = new PIXI.Graphics(); viewport.addChild(curRingG);
+
+/* ---- 已切削扫掠痕迹（粗线 = 圆盘沿刀路的扫掠包络，按台阶区遮罩） ---- */
+const maskA = new PIXI.Graphics().drawRect(ZONES[0].x0,-hh,ZONES[0].x1-ZONES[0].x0,CFG.blockH);
+const maskB = new PIXI.Graphics().drawRect(ZONES[1].x0,-hh,ZONES[1].x1-ZONES[1].x0,CFG.blockH);
+viewport.addChild(maskA, maskB);
+const trailA = new PIXI.Graphics(); trailA.mask = maskA; viewport.addChild(trailA);
+const trailB = new PIXI.Graphics(); trailB.mask = maskB; viewport.addChild(trailB);
+const trails = [trailA, trailB];
+let styledLayer = [-1,-1];
+function setTrailStyle(zoneIdx, layerIdx){
+  if (styledLayer[zoneIdx] === layerIdx) return;
+  trails[zoneIdx].lineStyle({width:2*r, color:layerColor(layerIdx), alpha:1,
+                             join:'round', cap:'round'});
+  styledLayer[zoneIdx] = layerIdx;
+}
+// 在 (x0,y0)-(x1,y1) 上按台阶分界拆分，仅在有料层的分区留扫掠痕
+function cutSegment(x0,y0,x1,y1,layerIdx){
+  const z = zAfterLayer(layerIdx);
+  const segs = [];
+  if (((x0<CFG.stepX) !== (x1<CFG.stepX)) && Math.abs(x1-x0)>1e-9){
+    const tt = (CFG.stepX-x0)/(x1-x0), xb=CFG.stepX, yb=y0+(y1-y0)*tt;
+    segs.push([x0,y0,xb,yb],[xb,yb,x1,y1]);
+  } else segs.push([x0,y0,x1,y1]);
+  for (const [ax,ay,bx,by] of segs){
+    const zi = ax < CFG.stepX ? 0 : 1;
+    if (z > ZONES[zi].top) continue;                 // 该分区此层无料 → 空切
+    setTrailStyle(zi, layerIdx);
+    trails[zi].moveTo(ax,ay).lineTo(bx,by);
+  }
+}
+// 重放到第 k 层开头（滑条/跳转用）
+function rebuildTo(k){
+  trailA.clear(); trailB.clear(); styledLayer=[-1,-1];
+  for(let i=0;i<k;i++){
+    const ring = rings[i], p = ring.pts;
+    for(let j=0;j<p.length-1;j++) cutSegment(p[j].x,p[j].y,p[j+1].x,p[j+1].y,i);
+  }
+  setTrailStyle(0,k); setTrailStyle(1,k);
+  drawCurrentRing(k);
+}
+function drawCurrentRing(i){
+  curRingG.clear();
+  const ring = rings[i], x0=-hw+ring.inset, y0=-hh+ring.inset;
+  curRingG.lineStyle({width:1.6, color:0xffd166, alpha:0.95});
+  curRingG.drawRoundedRect(x0,y0,CFG.blockW-2*ring.inset,CFG.blockH-2*ring.inset,
+                           Math.max(CFG.cornerR-ring.inset,2));
+}
+
+/* ---- 夹具（压板）+ 警戒区 ---- */
+const fixG = new PIXI.Graphics(); viewport.addChild(fixG);
+const guardG = new PIXI.Graphics(); viewport.addChild(guardG);
+function drawFixture(){
+  fixG.clear();
+  fixG.beginFill(0x7a4a1f, .35).drawRect(clamp.x0, clamp.y0, clamp.x1-clamp.x0, clamp.y1-clamp.y0).endFill();
+  fixG.lineStyle({width:2, color:0xff9f43});
+  fixG.drawRect(clamp.x0, clamp.y0, clamp.x1-clamp.x0, clamp.y1-clamp.y0);
+  fixG.lineStyle({width:1, color:0xffc384, alpha:.8});
+  for(let hx=clamp.x0+8; hx<clamp.x1-4; hx+=12){ fixG.moveTo(hx,clamp.y0+4).lineTo(hx+6,clamp.y1-4); }
+  const lbl = new PIXI.Text('工装压板（探入 6mm）', {fontSize:12, fill:0xffc384, fontFamily:FONT});
+  lbl.position.set(clamp.x0, clamp.y0-17); fixG.addChild(lbl);
+  guardG.clear();
+  guardG.lineStyle({width:1.4, color:0xff9f43, alpha:0.75});
+  const w=guard.x1-guard.x0, h=guard.y1-guard.y0;
+  for(let dx=0;dx<w;dx+=10){ guardG.moveTo(guard.x0+dx,guard.y0).lineTo(guard.x0+dx+5,guard.y0);
+    guardG.moveTo(guard.x0+dx,guard.y1).lineTo(guard.x0+dx+5,guard.y1); }
+  for(let dy=0;dy<h;dy+=10){ guardG.moveTo(guard.x0,guard.y0+dy).lineTo(guard.x0,guard.y0+dy+5);
+    guardG.moveTo(guard.x1,guard.y0+dy).lineTo(guard.x1,guard.y0+dy+5); }
+  guardG.drawRect(guard.x0,guard.y0,w,h);
+}
+drawFixture();
+
+/* ---- 刀具：名义刀位（红虚线圈）+ 实际刀位（青色圆盘） ---- */
+const ghost = new PIXI.Graphics();
+ghost.lineStyle({width:1.4, color:0xff5d5d, alpha:0.85, alignment:0.1});
+ghost.drawCircle(0,0,r);
+viewport.addChild(ghost);
+const tool = new PIXI.Graphics();
+tool.beginFill(0x57c7e8,.28).lineStyle({width:2.2,color:0x9fe8ff}).drawCircle(0,0,r).endFill();
+tool.lineStyle({width:1.4,color:0xdff6ff}).moveTo(-r*0.55,0).lineTo(r*0.55,0).moveTo(0,-r*0.55).lineTo(0,r*0.55);
+viewport.addChild(tool);
+const toolLbl = new PIXI.Text('盘刀 r10', {fontSize:11, fill:0x9fe8ff, fontFamily:FONT});
+toolLbl.anchor.set(0.5, 1);
+viewport.addChild(toolLbl);
+
+/* ================= 仿真状态 ================= */
+let layerIdx=0, dist=0, playing=false, finished=false, speedMul=1;
+let prevPt = pointAt(rings[0],0);
+let feedNow=CFG.feedNom, forceNow=0, uNow=0, shiftNow=0, dNow=0, engagedNow=true;
+
+function currentFeedFactor(){ return 1 - (1-CFG.feedMinRatio)*smooth(uNow); }
+
+function step(dtReal){
+  const ring = rings[layerIdx];
+  const oldLayer = layerIdx;
+  const vmmps = feedNow/60;
+  let remain = vmmps*dtReal;
+  while (remain > 0){
+    const left = ring.len - dist;
+    if (remain < left){ dist += remain; remain = 0; }
+    else {                                         // 走完一圈 → 切掉一层
+      remain -= left;
+      cutSegment(prevPt.x, prevPt.y, ring.pts[ring.pts.length-1].x, ring.pts[ring.pts.length-1].y, layerIdx);
+      layerIdx++;
+      if (layerIdx >= rings.length || layerIdx >= CFG.layers){ finishMachining(); return; }
+      dist = 0;
+      prevPt = pointAt(rings[layerIdx], 0);
+      pulseLayer();
+      remain = 0;
+    }
+  }
+  const cur = pointAt(rings[layerIdx], dist);
+  if (oldLayer === layerIdx) cutSegment(prevPt.x, prevPt.y, cur.x, cur.y, layerIdx);
+  else cutSegment(prevPt.x, prevPt.y, cur.x, cur.y, layerIdx);
+  prevPt = cur;
+
+  /* ---- 夹具接近：减速 / 让刀 / 力尖峰 ---- */
+  const info = distToRect(cur.x, cur.y, clamp);
+  dNow = info.d;
+  uNow = clampv((CFG.guardBand - dNow) / (CFG.guardBand - CFG.hardGap), 0, 1);
+  const ff = currentFeedFactor();
+  feedNow = CFG.feedNom * ff;
+  shiftNow = smooth(uNow) * CFG.pushMax;
+  const actualX = cur.x + info.nx*shiftNow, actualY = cur.y + info.ny*shiftNow;
+  const z = zAfterLayer(layerIdx);
+  engagedNow = z <= zoneAt(actualX).top;   // 以让刀后的实际刀位判断是否切在有料区
+  const forceFactor = 1 + 1.3*smooth(uNow);
+  const noise = 1 + 0.025*Math.sin(performance.now()*0.013) + (Math.random()-0.5)*0.02;
+  forceNow = engagedNow ? CFG.kc*CFG.ap*CFG.stepover*forceFactor*noise : 0;
+
+  ghost.position.set(cur.x, cur.y);
+  tool.position.set(actualX, actualY);
+  toolLbl.position.set(actualX, actualY-r-3);
+  ghost.visible = uNow > 0.02;
+  tool.tint = uNow > 0.02 ? 0xffb37a : 0xffffff;
+}
+
+function finishMachining(){
+  finished=true; playing=false;
+  layerIdx = CFG.layers - 1;          // 钳制显示为最后一层
+  btnPlay.textContent='▶ 播放';
+  document.getElementById('banner').style.display='block';
+  setStatus('done','加工完成');
+}
+function pulseLayer(){
+  const el=document.getElementById('hLayer');
+  el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse');
+}
+
+/* ================= HUD ================= */
+const $ = id => document.getElementById(id);
+const btnPlay=$('btnPlay');
+// 侧栏层颜色图例（须在 $ 声明之后）
+(function(){
+  const lg=$('layerLegend');
+  rings.forEach((_,i)=>{
+    const c=document.createElement('div');
+    c.title='第 '+(i+1)+' 层';
+    c.style.cssText='flex:1;height:16px;border-radius:3px;background:#'+layerColor(i).toString(16).padStart(6,'0');
+    lg.appendChild(c);
+  });
+})();
+function setStatus(cls,txt){ const st=$('state'); st.className=cls; st.textContent=txt; }
+function updateHUD(){
+  $('hLayer').textContent = `第 ${layerIdx+1} / ${CFG.layers} 层`;
+  const z = zAfterLayer(layerIdx);
+  $('hZ').textContent = z.toFixed(1)+' mm';
+  $('hFeed').textContent = Math.round(feedNow)+' mm/min';
+  $('hForce').textContent = Math.round(forceNow).toLocaleString()+' N';
+  $('hDist').textContent = dNow.toFixed(1)+' mm';
+  $('hShift').textContent = shiftNow.toFixed(2)+' mm';
+  $('layerSlider').value = layerIdx+1;
+  $('layerSliderVal').textContent = `${layerIdx+1} / ${CFG.layers}`;
+  if (!finished){
+    if (!playing) setStatus('air','待机 · 点击播放开始');
+    else if (!engagedNow) setStatus('air','空切（低位台阶区无料）');
+    else if (uNow>0.02) setStatus('guard','接近夹具 · 减速让刀');
+    else setStatus('normal','正常切削');
+  }
+}
+
+/* ================= 滚动曲线 ================= */
+const chart = $('chart'), ctx = chart.getContext('2d');
+const samples = []; const MAXN = 520;
+let acc=0;
+function sizeChart(){
+  const dpr=window.devicePixelRatio||1, w=chart.clientWidth, h=chart.clientHeight;
+  chart.width=w*dpr; chart.height=h*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+// 每帧记录一个点（事件驱动），不依赖时间；暂停待机时按 0.2s 补点保持基线
+function pushSample(dt){
+  if (!playing){ acc+=dt; if(acc<0.2) return; acc=0; }
+  samples.push({feed:feedNow, force:forceNow, u:uNow});
+  if(samples.length>MAXN) samples.shift();
+}
+const FEED_SCALE=1500, FORCE_SCALE=36000;
+function drawChart(){
+  const w=chart.clientWidth, h=chart.clientHeight, pad=6;
+  ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='#26313b'; ctx.lineWidth=1; ctx.font='10px sans-serif'; ctx.fillStyle='#7d93a3';
+  for(let i=0;i<=4;i++){ const y=pad+(h-2*pad)*i/4; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+  // 警戒区背景带
+  const n=samples.length, step=w/MAXN;
+  for(let i=0;i<n;i++){ if(samples[i].u>0.02){ ctx.fillStyle='rgba(255,159,67,.14)';
+    ctx.fillRect(i*step, pad, step+1, h-2*pad); } }
+  const drawLine=(key,scale,color)=>{
+    ctx.beginPath(); ctx.strokeStyle=color; ctx.lineWidth=1.8;
+    for(let i=0;i<n;i++){ const x=i*step, y=pad+(h-2*pad)*(1-clampv(samples[i][key]/scale,0,1));
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke();
+  };
+  drawLine('feed',FEED_SCALE,'#57c7e8');
+  drawLine('force',FORCE_SCALE,'#ff6b6b');
+  ctx.fillStyle='#57c7e8'; ctx.fillText('1500',4,pad+10);
+  ctx.fillStyle='#ff6b6b'; ctx.textAlign='right';
+  ctx.fillText('36kN',w-4,pad+10); ctx.textAlign='left';
+  if(n>0){
+    const s=samples[n-1], x=(n-1)*step;
+    ctx.fillStyle='#57c7e8'; ctx.beginPath(); ctx.arc(x,pad+(h-2*pad)*(1-s.feed/FEED_SCALE),3,0,7); ctx.fill();
+    ctx.fillStyle='#ff6b6b'; ctx.beginPath(); ctx.arc(x,pad+(h-2*pad)*(1-clampv(s.force/FORCE_SCALE,0,1)),3,0,7); ctx.fill();
+  }
+}
+
+/* ================= 主循环 ================= */
+let frameLast=performance.now();
+app.ticker.add(()=>{
+  const now=performance.now();
+  const dt=Math.min(50,now-frameLast)/1000; frameLast=now;
+  if(camTween) camTween();
+  if(playing && !finished){
+    step(dt*CFG.simScale*speedMul);
+    drawCurrentRing(layerIdx);
+  }
+  pushSample(dt);
+  updateHUD();
+  drawChart();
+});
+
+/* ================= 控件 ================= */
+// 沿刀路扫描首次进入夹具警戒区的弧长位置
+function findGuardEntry(ring){
+  for(let d=0; d<ring.len; d+=0.5){
+    const p=pointAt(ring,d);
+    if(distToRect(p.x,p.y,clamp).d <= CFG.guardBand) return d;
+  }
+  return ring.len*0.5;
+}
+function reset(k, d0=0){
+  finished=false; playing=false; btnPlay.textContent='▶ 播放';
+  $('banner').style.display='none';
+  layerIdx=k; dist=d0; uNow=0; shiftNow=0; dNow=0;
+  feedNow=CFG.feedNom; forceNow=0;
+  rebuildTo(k);
+  const ring=rings[k];
+  if (d0>0){ // 跳转点之前的本层刀路也要补画扫掠痕
+    let p0=ring.pts[0];
+    for(let j=1;j<ring.pts.length;j++){
+      const p1=ring.pts[j];
+      if (ring.cum[j] <= d0) cutSegment(p0.x,p0.y,p1.x,p1.y,k);
+      else { const tt=(d0-ring.cum[j-1])/(ring.cum[j]-ring.cum[j-1]);
+        cutSegment(p0.x,p0.y, p0.x+(p1.x-p0.x)*tt, p0.y+(p1.y-p0.y)*tt, k); break; }
+      p0=p1;
+    }
+  }
+  prevPt=pointAt(ring,d0);
+  ghost.position.set(prevPt.x,prevPt.y); tool.position.set(prevPt.x,prevPt.y);
+  toolLbl.position.set(prevPt.x,prevPt.y-r-3); ghost.visible=false; tool.tint=0xffffff;
+  samples.length=0; acc=0;
+}
+btnPlay.onclick=()=>{ if(finished) reset(0); playing=!playing;
+  btnPlay.textContent=playing?'⏸ 暂停':'▶ 播放'; };
+$('btnReset').onclick=()=>reset(0);
+document.addEventListener('keydown',e=>{ if(e.code==='Space'&&e.target.tagName!=='INPUT'){ e.preventDefault(); btnPlay.click(); }});
+document.querySelectorAll('#speedSeg button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#speedSeg button').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on'); speedMul=parseFloat(b.dataset.sp);
+});
+$('layerSlider').oninput=e=>{ reset(parseInt(e.target.value)-1); };
+let camTween=null;
+function flyTo(wx,wy,scale,timeMs){
+  const t0=performance.now(), s0=viewport.scale.x,
+        c0={x:viewport.center.x, y:viewport.center.y};
+  camTween=()=>{
+    const t=smooth((performance.now()-t0)/timeMs);
+    viewport.setZoom(s0+(scale-s0)*t);
+    viewport.moveCenter(c0.x+(wx-c0.x)*t, c0.y+(wy-c0.y)*t);
+    if (t>=1) camTween=null;
+  };
+}
+$('btnEvent').onclick=()=>{
+  const entry=findGuardEntry(rings[0]);
+  reset(0, Math.max(0, entry-90));                 // 停在事件弧段前约 90mm
+  flyTo(-45,-150,3.2,700);                         // 相机推近到夹具切削区（高台台阶区上方）
+  playing=true; btnPlay.textContent='⏸ 暂停';
+};
+$('btnFit').onclick=()=>fitWorld();
+$('btnZoomIn').onclick=()=>viewport.zoom(viewport.scale.x*1.3,true);
+$('btnZoomOut').onclick=()=>viewport.zoom(viewport.scale.x/1.3,true);
+$('btnPath').onclick=e=>{ pathLayer.visible=!pathLayer.visible; e.target.classList.toggle('on',pathLayer.visible); };
+$('btnGuard').onclick=e=>{ guardG.visible=!guardG.visible; e.target.classList.toggle('on',guardG.visible); };
+window.addEventListener('resize',()=>{
+  viewport.resize(stageEl.clientWidth, stageEl.clientHeight); sizeChart();
+});
+
+/* ================= 侧视示意 + 残留高度示意（内联 SVG） ================= */
+(function sideView(){
+  const svg=$('sideView'), NS='http://www.w3.org/2000/svg';
+  const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e;};
+  // 比例：x 360→200, 高度 30→60
+  const X=x=>14+x*200/360, Y=z=>95-z*2.2;
+  mk('rect',{x:X(-180),y:Y(30),width:X(20)-X(-180),height:Y(10)-Y(30),fill:'#3a4550',stroke:'#5a6b78'});
+  mk('rect',{x:X(20),y:Y(22),width:X(180)-X(20),height:Y(10)-Y(22),fill:'#333d47',stroke:'#5a6b78'});
+  mk('line',{x1:8,y1:Y(10),x2:230,y2:Y(10),stroke:'#ff9f43','stroke-dasharray':'4 3'});
+  mk('text',{x:150,y:Y(10)+12,fill:'#ff9f43','font-size':10}).textContent='底面 Z=10';
+  mk('text',{x:30,y:Y(30)-4,fill:'#9fc6e8','font-size':10}).textContent='Z=30';
+  mk('text',{x:140,y:Y(22)-4,fill:'#9fc6e8','font-size':10}).textContent='Z=22';
+})();
+(function scallop(){
+  const svg=$('scallopSvg'), NS='http://www.w3.org/2000/svg';
+  const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);svg.appendChild(e);return e;};
+  const sc=3, cx1=78, cx2=cx1+CFG.stepover*sc, cy=52, R=r*sc;
+  const h = r - Math.sqrt(r*r - (s/2)*(s/2));
+  $('scallopVal').textContent = h.toFixed(3)+' mm';
+  mk('circle',{cx:cx1,cy:cy,r:R,fill:'rgba(87,199,232,.12)',stroke:'#57c7e8'});
+  mk('circle',{cx:cx2,cy:cy,r:R,fill:'rgba(87,199,232,.12)',stroke:'#57c7e8'});
+  mk('line',{x1:30,y1:cy,x2:210,y2:cy,stroke:'#5a6b78','stroke-dasharray':'3 3'});
+  // 步距标注
+  mk('line',{x1:cx1,y1:cy+R+14,x2:cx2,y2:cy+R+14,stroke:'#ffd166'});
+  mk('text',{x:cx1+8,y:cy+R+26,fill:'#ffd166','font-size':11}).textContent='ae = 8 mm';
+  // 残留高度标注（两圆交点处）
+  const ix=(cx1+cx2)/2, iy=cy+Math.sqrt(R*R-((cx2-cx1)/2)**2);
+  mk('circle',{cx:ix,cy:iy,r:2.5,fill:'#ff6b6b'});
+  mk('line',{x1:ix+8,y1:cy,x2:ix+8,y2:iy,stroke:'#ff6b6b'});
+  mk('text',{x:ix+12,y:(cy+iy)/2+4,fill:'#ff6b6b','font-size':11}).textContent='h='+h.toFixed(3);
+  mk('text',{x:40,y:20,fill:'#8fa3b3','font-size':10}).textContent='相邻刀盘截面（俯视重叠几何）';
+})();
+
+/* ================= 启动 ================= */
+sizeChart();
+reset(0);
+fitWorld();
+// 自动化 / 演示钩子（不影响正常打开）：
+//   ?demo=play 立即播放；?demo=event 跳到夹具事件前播放；
+//   ?seek=<mm>&sp=<倍速> 直接定位到第 1 层指定弧长并播放
+const qp = new URLSearchParams(location.search);
+const demo = qp.get('demo');
+if (qp.has('dbg')){
+  const dbg=document.createElement('div');
+  dbg.style.cssText='position:absolute;left:260px;top:64px;z-index:40;background:#000;color:#0f0;padding:6px 10px;font:12px monospace;border-radius:6px';
+  document.body.appendChild(dbg);
+  let frames=0;
+  app.ticker.add(()=>{ frames++;
+    dbg.textContent=`frames=${frames} samples=${samples.length} playing=${playing} layer=${layerIdx+1} dist=${dist.toFixed(0)} feed=${feedNow.toFixed(0)} force=${forceNow.toFixed(0)}`; });
+}
+if (qp.has('seek')){
+  reset(0, parseFloat(qp.get('seek')));
+  flyTo(-45,-150,3.2,500);
+  speedMul = parseFloat(qp.get('sp')||'1');
+  playing=true; btnPlay.textContent='⏸ 暂停';
+} else if (demo === 'event') $('btnEvent').click();
+else if (demo === 'play') btnPlay.click();
+// 测试专用：?ticks=N 以固定步长确定性推进 N 个仿真步（无头截图用，正常打开不触发）
+if (qp.has('ticks')){
+  const n = parseInt(qp.get('ticks'));
+  playing = true;
+  for (let i=0;i<n && !finished;i++){
+    step((1/60)*CFG.simScale*speedMul);
+    samples.push({feed:feedNow, force:forceNow, u:uNow});
+    if (samples.length>MAXN) samples.shift();
+  }
+  drawCurrentRing(layerIdx);
+}
+})();
+</script>
+</body>
+</html>
