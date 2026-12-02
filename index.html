@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>动捕重定向观察器 · 二维手语骨骼</title>
+  <meta name="description" content="Fabric.js 二维动捕重定向观察器：内置手语源骨架，关节相对旋转 1:1 映射，目标骨长重算，双比例预设末端轨迹对比，关节旋转逐级传递检视。" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="title-block">
+        <h1>
+          <svg class="logo-mark" width="34" height="34" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <circle cx="7" cy="25" r="4" stroke="#22d3ee" stroke-width="2.4"/>
+            <circle cx="16" cy="16" r="4" stroke="#7dd3fc" stroke-width="2.4"/>
+            <circle cx="25" cy="7" r="4" stroke="#f59e0b" stroke-width="2.4"/>
+            <path d="M10.2 22.2 12.8 18.8M19.2 13.2l2.6-3.4" stroke="#9fb0cc" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+          动捕重定向观察器
+        </h1>
+        <p>二维手语骨骼 · 相对旋转逐级传递 · 目标骨长重算末端 · 双映射比例轨迹对比（Fabric.js）</p>
+      </div>
+      <div class="badges">
+        <span class="badge">源动作数据 <b>8.0s · 240 帧</b></span>
+        <span class="badge">骨骼链 <b>肩 → 肘 → 腕 → 指×3</b></span>
+        <span class="badge">映射规则 <b>δ 1:1 · 长度重算</b></span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- 左列：舞台 + 时间轴 -->
+      <div class="main-col">
+        <section class="panel stage-card" aria-label="骨骼舞台">
+          <div class="stage-wrap" id="stageWrap">
+            <canvas id="fabricStage" width="1000" height="640"></canvas>
+            <canvas id="trailLayer" width="1000" height="640"></canvas>
+
+            <div class="hud hud-phase">
+              <span class="phase-dot"></span><span id="phaseName">放松起势</span>
+            </div>
+
+            <div class="hud hud-legend">
+              <div class="legend-row">
+                <span class="legend-swatch dashed" style="border-color:var(--slate)"></span>源骨架 · 原始骨长
+              </div>
+              <div class="legend-row">
+                <span class="legend-swatch" style="border-color:var(--cyan)"></span>预设 A · 等比 ×0.85
+              </div>
+              <div class="legend-row">
+                <span class="legend-swatch" style="border-color:var(--amber)"></span>预设 B · 逐段比例
+              </div>
+              <div class="legend-row" style="margin-top:2px">
+                <span class="legend-swatch" style="border-color:var(--white);border-top-style:solid"></span>
+                <span class="live-delta" id="hudDelta">Δ A→B 0 px</span>
+              </div>
+            </div>
+
+            <div class="hud hud-hint">点击任意关节 · 沿骨骼链向上查看旋转传递</div>
+            <div class="hud hud-sel" id="hudSel">选中：腕</div>
+          </div>
+        </section>
+
+        <section class="panel timeline-card" aria-label="时间轴控制">
+          <div class="tl-controls">
+            <button class="tl-btn" id="btnHome" type="button" title="回到起点 (Home)" aria-label="回到起点">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h2v12H2V2zm3 6 8-6v12l-8-6z"/></svg>
+            </button>
+            <button class="tl-btn" id="btnStepBack" type="button" title="上一帧 (←)" aria-label="上一帧">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h2v12H3V2zm10 0v12L5 8l8-6z"/></svg>
+            </button>
+            <button class="tl-btn play" id="btnPlay" type="button" title="播放 / 暂停 (空格)" aria-label="播放或暂停">
+              <svg id="iconPlay" width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3.5v13l11-6.5-11-6.5z"/></svg>
+              <svg id="iconPause" width="20" height="20" viewBox="0 0 20 20" fill="currentColor" hidden><path d="M5 3h3.5v14H5V3zm6.5 0H15v14h-3.5V3z"/></svg>
+            </button>
+            <button class="tl-btn" id="btnStepFwd" type="button" title="下一帧 (→)" aria-label="下一帧">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M11 2h2v12h-2V2zM3 2l8 6-8 6V2z"/></svg>
+            </button>
+            <button class="tl-btn" id="btnEnd" type="button" title="跳到结尾 (End)" aria-label="跳到结尾">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M12 2h2v12h-2V2zM11 8 3 2v12l8-6z"/></svg>
+            </button>
+
+            <div class="tl-time">
+              <b id="timeCur">0.00</b> s / <span id="timeDur">8.00</span> s · 帧
+              <span id="frameCur">0</span>/<span id="frameTotal">239</span>
+            </div>
+
+            <span class="tl-spacer"></span>
+
+            <label class="tl-opt" for="speedSel">速度
+              <select id="speedSel" class="tl-select">
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.5">1.5×</option>
+                <option value="2">2×</option>
+              </select>
+            </label>
+            <label class="loop-label"><input type="checkbox" id="loopChk" checked />循环播放</label>
+          </div>
+
+          <input type="range" class="scrub" id="scrub" min="0" max="239" step="1" value="0" aria-label="动作时间轴" />
+          <div class="phase-strip" id="phaseStrip"></div>
+        </section>
+      </div>
+
+      <!-- 右列：预设 / 显示 / 检视 / 对比 -->
+      <aside class="side-col">
+        <section class="panel" id="presetPanel" aria-label="映射比例预设">
+          <header class="panel-head">
+            <h2>映射比例预设</h2>
+            <span class="panel-tag">目标骨长 = 源骨长 × 比例</span>
+          </header>
+          <div class="preset-list" id="presetList"></div>
+        </section>
+
+        <section class="panel" aria-label="骨骼模式与显示选项">
+          <header class="panel-head"><h2>骨骼层级与显示</h2></header>
+          <div class="seg" id="fingerSeg" role="group" aria-label="手指模式">
+            <button type="button" data-mode="full" class="active">手指完整三节</button>
+            <button type="button" data-mode="simple">手指简化单节</button>
+          </div>
+          <p class="mode-note">简化仅把手指三节合并为一根等效单节；肩 → 肘 → 腕的层级关系与旋转传递保持正确。</p>
+          <div class="toggle-grid">
+            <label class="switch"><input type="checkbox" id="optSource" checked />源骨架叠加</label>
+            <label class="switch"><input type="checkbox" id="optGhost" checked />另一预设虚影</label>
+            <label class="switch"><input type="checkbox" id="optTrails" checked />末端轨迹</label>
+            <label class="switch"><input type="checkbox" id="optArcs" checked />旋转弧标注</label>
+            <label class="switch"><input type="checkbox" id="optLabels" checked />关节名称标签</label>
+          </div>
+        </section>
+
+        <section class="panel inspector-panel" id="inspectorPanel" aria-label="关节传递检视器">
+          <header class="panel-head">
+            <h2>关节传递检视</h2>
+            <span class="panel-tag">读数随画面同步</span>
+          </header>
+
+          <div class="insp-readout">
+            <div class="insp-joint-line">
+              <span class="insp-dot" id="inspDot"></span>
+              <span class="insp-joint-name" id="inspName">腕</span>
+              <span class="insp-role" id="inspRole">腕关节</span>
+            </div>
+            <div class="insp-theta">
+              <span id="inspTheta">0.0</span>
+              <span class="insp-unit">° 累计朝向 θ（肩根起逐级累加）</span>
+            </div>
+            <div class="insp-delta-line">
+              本级相对旋转 δ <b id="inspDelta">+0.0°</b>
+              <span class="insp-norm" id="inspNorm">归一化朝向 0.0°</span>
+            </div>
+          </div>
+
+          <div class="ladder" id="chainLadder" aria-label="旋转传递链"></div>
+
+          <div class="spark-block">
+            <div class="spark-head">
+              <span>该关节累计角度 · 全片曲线（可拖拽寻帧）</span>
+              <span id="sparkNow">0.0°</span>
+            </div>
+            <svg id="sparkSvg" class="spark-svg" viewBox="0 0 320 80" preserveAspectRatio="none" aria-label="累计角度曲线">
+              <defs>
+                <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.32" />
+                  <stop offset="100%" stop-color="#22d3ee" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <path id="sparkArea" fill="url(#sparkGrad)" stroke="none"></path>
+              <path id="sparkPath" fill="none" stroke="#67e8f9" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+              <line id="sparkHead" x1="0" y1="4" x2="0" y2="76" stroke="rgba(248,250,252,0.55)" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+              <circle id="sparkDot" r="4" fill="#22d3ee" stroke="#0a1120" stroke-width="1.5"></circle>
+              <rect x="0" y="0" width="320" height="80" fill="transparent"></rect>
+            </svg>
+            <div class="spark-axis"><span>0s</span><span>2s</span><span>4s</span><span>6s</span><span>8s</span></div>
+          </div>
+        </section>
+
+        <section class="panel compare-panel" aria-label="末端轨迹对比">
+          <header class="panel-head">
+            <h2>末端轨迹对比</h2>
+            <span class="panel-tag" id="cmpModeTag">完整三节手指</span>
+          </header>
+          <div class="cmp-rows" id="cmpRows"></div>
+          <div class="cmp-stat">
+            <div class="stat-box">
+              <div class="k">当前 A↔B 指尖偏差</div>
+              <div class="v cyan" id="statDelta">0 px</div>
+            </div>
+            <div class="stat-box">
+              <div class="k">全片最大偏差</div>
+              <div class="v amber" id="statMax">–</div>
+            </div>
+          </div>
+          <div class="contrib" id="contribList"></div>
+          <p class="cmp-note" id="cmpNote"></p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      映射规则：源骨架每个关节的局部相对旋转 δ 原样传递给目标（保持每段骨骼相对旋转一致），目标末端位置按目标骨骼长度经正向运动学重新计算；
+      两组预设仅改变骨长比例，比例差沿骨骼链逐级累积到指尖。拖动时间轴或点击曲线可逐帧观察，点击任意关节可回溯旋转传递。
+      <br />纯前端实现 · Fabric.js 5 · 源动作数据为内置关键帧手语风格片段（8 秒）。
+    </footer>
+  </div>
+
+  <!-- Fabric.js：优先本地 vendor，缺失时回退 CDN -->
+  <script src="assets/fabric.min.js"></script>
+  <script>
+    if (!window.fabric) {
+      document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.0/fabric.min.js"><\/script>');
+    }
+  </script>
+  <script src="js/motion-data.js"></script>
+  <script src="js/skeleton.js"></script>
+  <script src="js/stage-view.js"></script>
+  <script src="js/inspector.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
