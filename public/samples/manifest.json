@@ -1,0 +1,47 @@
+{
+  "generatedAt": "2026-12-02T19:21:16.017Z",
+  "files": [
+    {
+      "file": "manual-points-240.pdf",
+      "kind": "pdf",
+      "pages": 240,
+      "bytes": 605617
+    },
+    {
+      "file": "manual-flag-96.pdf",
+      "kind": "pdf",
+      "pages": 96,
+      "bytes": 280124
+    },
+    {
+      "file": "manual-resource-120.pdf",
+      "kind": "pdf",
+      "pages": 120,
+      "bytes": 332327
+    },
+    {
+      "file": "manual-drill-14-broken.pdf",
+      "kind": "pdf",
+      "pages": 14,
+      "bytes": 93410
+    },
+    {
+      "file": "results-points-32000.xlsx",
+      "kind": "xlsx",
+      "rows": 32000,
+      "bytes": 13905180
+    },
+    {
+      "file": "results-resource-4800.xlsx",
+      "kind": "xlsx",
+      "rows": 4800,
+      "bytes": 2045277
+    },
+    {
+      "file": "signup-flag-1200.xlsx",
+      "kind": "xlsx",
+      "rows": 1200,
+      "bytes": 432297
+    }
+  ]
+}
